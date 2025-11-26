@@ -89,6 +89,14 @@ export default function WidgetConfig() {
     updateWidget({ name });
   };
 
+  const handleTimerStateUpdate = (updates: { start_timestamp?: string | null; is_running?: boolean; current_time?: number }) => {
+    if (!widget) return;
+    
+    const newConfig = { ...widget.config, ...updates };
+    setWidget({ ...widget, config: newConfig });
+    updateWidget({ config: newConfig });
+  };
+
   const copyOverlayUrl = () => {
     const url = `${window.location.origin}/overlay/${id}`;
     navigator.clipboard.writeText(url);
@@ -220,7 +228,11 @@ export default function WidgetConfig() {
               <CardDescription>Live preview of your timer widget</CardDescription>
             </CardHeader>
             <CardContent className="bg-black rounded-lg p-8 min-h-[300px] flex items-center justify-center">
-              <TimerWidget config={widget.config} showControls={true} />
+              <TimerWidget 
+                config={widget.config} 
+                showControls={true} 
+                onUpdateState={handleTimerStateUpdate}
+              />
             </CardContent>
           </Card>
         </div>
