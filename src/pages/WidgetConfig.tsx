@@ -220,7 +220,7 @@ export default function WidgetConfig() {
               <CardDescription>Live preview of your timer widget</CardDescription>
             </CardHeader>
             <CardContent className="bg-black rounded-lg p-8 min-h-[300px] flex items-center justify-center">
-              <TimerWidget config={widget.config} />
+              <TimerWidget config={widget.config} showControls={true} />
             </CardContent>
           </Card>
         </div>

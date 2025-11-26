@@ -11,9 +11,10 @@ interface TimerConfig {
 
 interface TimerWidgetProps {
   config: TimerConfig;
+  showControls?: boolean;
 }
 
-export default function TimerWidget({ config }: TimerWidgetProps) {
+export default function TimerWidget({ config, showControls = false }: TimerWidgetProps) {
   const [time, setTime] = useState(config.mode === "countdown" ? config.duration : 0);
   const [isRunning, setIsRunning] = useState(false);
 
@@ -77,18 +78,20 @@ export default function TimerWidget({ config }: TimerWidgetProps) {
       >
         {formatTime(time)}
       </div>
-      <div className="flex gap-2">
-        <Button
-          variant="secondary"
-          size="icon"
-          onClick={() => setIsRunning(!isRunning)}
-        >
-          {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-        </Button>
-        <Button variant="outline" size="icon" onClick={handleReset}>
-          <RotateCcw className="h-4 w-4" />
-        </Button>
-      </div>
+      {showControls && (
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            size="icon"
+            onClick={() => setIsRunning(!isRunning)}
+          >
+            {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </Button>
+          <Button variant="outline" size="icon" onClick={handleReset}>
+            <RotateCcw className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
