@@ -7,46 +7,51 @@ interface TimerConfig {
   mode: "countdown" | "countup";
   fontSize: number;
   fontColor: string;
+  start_timestamp?: string | null;
+  is_running?: boolean;
+  current_time?: number;
 }
 
 interface TimerWidgetProps {
   config: TimerConfig;
   showControls?: boolean;
+  onUpdateState?: (updates: { start_timestamp?: string | null; is_running?: boolean; current_time?: number }) => void;
 }
 
-export default function TimerWidget({ config, showControls = false }: TimerWidgetProps) {
-  const [time, setTime] = useState(config.mode === "countdown" ? config.duration : 0);
-  const [isRunning, setIsRunning] = useState(false);
+export default function TimerWidget({ config, showControls = false, onUpdateState }: TimerWidgetProps) {
+  const [time, setTime] = useState(0);
 
+  // Calculate current time based on state
   useEffect(() => {
-    if (config.mode === "countdown") {
-      setTime(config.duration);
-    } else {
-      setTime(0);
-    }
-  }, [config.duration, config.mode]);
-
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-
-    if (isRunning) {
-      interval = setInterval(() => {
-        setTime((prevTime) => {
-          if (config.mode === "countdown") {
-            if (prevTime <= 0) {
-              setIsRunning(false);
-              return 0;
-            }
-            return prevTime - 1;
-          } else {
-            return prevTime + 1;
+    const calculateTime = () => {
+      if (config.is_running && config.start_timestamp) {
+        const startTime = new Date(config.start_timestamp).getTime();
+        const now = Date.now();
+        const elapsed = Math.floor((now - startTime) / 1000);
+        
+        if (config.mode === "countdown") {
+          const remaining = Math.max(0, (config.current_time || config.duration) - elapsed);
+          setTime(remaining);
+          if (remaining <= 0 && onUpdateState) {
+            onUpdateState({ is_running: false, current_time: 0 });
           }
-        });
-      }, 1000);
+        } else {
+          setTime((config.current_time || 0) + elapsed);
+        }
+      } else {
+        setTime(config.current_time ?? (config.mode === "countdown" ? config.duration : 0));
+      }
+    };
+
+    calculateTime();
+    
+    let interval: NodeJS.Timeout;
+    if (config.is_running) {
+      interval = setInterval(calculateTime, 100);
     }
 
     return () => clearInterval(interval);
-  }, [isRunning, config.mode]);
+  }, [config.is_running, config.start_timestamp, config.current_time, config.duration, config.mode, onUpdateState]);
 
   const formatTime = (seconds: number) => {
     const hours = Math.floor(seconds / 3600);
@@ -61,9 +66,34 @@ export default function TimerWidget({ config, showControls = false }: TimerWidge
     return `${minutes.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
+  const handlePlayPause = () => {
+    if (!onUpdateState) return;
+
+    if (config.is_running) {
+      // Pausing
+      onUpdateState({
+        is_running: false,
+        start_timestamp: null,
+        current_time: time,
+      });
+    } else {
+      // Starting
+      onUpdateState({
+        is_running: true,
+        start_timestamp: new Date().toISOString(),
+        current_time: time,
+      });
+    }
+  };
+
   const handleReset = () => {
-    setIsRunning(false);
-    setTime(config.mode === "countdown" ? config.duration : 0);
+    if (!onUpdateState) return;
+    
+    onUpdateState({
+      is_running: false,
+      start_timestamp: null,
+      current_time: config.mode === "countdown" ? config.duration : 0,
+    });
   };
 
   return (
@@ -83,9 +113,9 @@ export default function TimerWidget({ config, showControls = false }: TimerWidge
           <Button
             variant="secondary"
             size="icon"
-            onClick={() => setIsRunning(!isRunning)}
+            onClick={handlePlayPause}
           >
-            {isRunning ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {config.is_running ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           </Button>
           <Button variant="outline" size="icon" onClick={handleReset}>
             <RotateCcw className="h-4 w-4" />
