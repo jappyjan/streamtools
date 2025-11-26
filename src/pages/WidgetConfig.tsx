@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Copy } from "lucide-react";
 import TimerWidget from "@/components/TimerWidget";
@@ -19,6 +20,13 @@ interface WidgetData {
     mode: "countdown" | "countup";
     fontSize: number;
     fontColor: string;
+    start_timestamp?: string | null;
+    is_running?: boolean;
+    current_time?: number;
+    completion_behavior?: "keep" | "hide" | "message";
+    completion_message?: string;
+    completion_blink?: boolean;
+    completion_color?: string;
   };
 }
 
@@ -198,6 +206,68 @@ export default function WidgetConfig() {
                   />
                 </div>
               </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="completionBehavior">When Timer Completes</Label>
+                <Select 
+                  value={widget.config.completion_behavior || "keep"} 
+                  onValueChange={(v) => handleConfigChange("completion_behavior", v)}
+                >
+                  <SelectTrigger id="completionBehavior">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="keep">Keep at 00:00 / duration</SelectItem>
+                    <SelectItem value="hide">Hide timer</SelectItem>
+                    <SelectItem value="message">Show custom message</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {widget.config.completion_behavior === "message" && (
+                <div className="space-y-2">
+                  <Label htmlFor="completionMessage">Completion Message</Label>
+                  <Input
+                    id="completionMessage"
+                    value={widget.config.completion_message || ""}
+                    onChange={(e) => handleConfigChange("completion_message", e.target.value)}
+                    placeholder="Time's up!"
+                  />
+                </div>
+              )}
+
+              {(widget.config.completion_behavior === "keep" || widget.config.completion_behavior === "message") && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="completionColor">Completion Color</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="completionColor"
+                        type="color"
+                        value={widget.config.completion_color || widget.config.fontColor}
+                        onChange={(e) => handleConfigChange("completion_color", e.target.value)}
+                        className="w-20 h-10"
+                      />
+                      <Input
+                        value={widget.config.completion_color || widget.config.fontColor}
+                        onChange={(e) => handleConfigChange("completion_color", e.target.value)}
+                        className="flex-1"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="completionBlink"
+                      checked={widget.config.completion_blink || false}
+                      onCheckedChange={(checked) => handleConfigChange("completion_blink", checked)}
+                    />
+                    <Label htmlFor="completionBlink" className="cursor-pointer">
+                      Blink when complete
+                    </Label>
+                  </div>
+                </>
+              )}
             </CardContent>
           </Card>
 

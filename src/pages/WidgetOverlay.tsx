@@ -9,6 +9,13 @@ interface WidgetData {
     mode: "countdown" | "countup";
     fontSize: number;
     fontColor: string;
+    start_timestamp?: string | null;
+    is_running?: boolean;
+    current_time?: number;
+    completion_behavior?: "keep" | "hide" | "message";
+    completion_message?: string;
+    completion_blink?: boolean;
+    completion_color?: string;
   };
 }
 
