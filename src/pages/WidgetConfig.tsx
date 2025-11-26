@@ -1,0 +1,230 @@
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, Copy } from "lucide-react";
+import TimerWidget from "@/components/TimerWidget";
+
+interface WidgetData {
+  id: string;
+  name: string;
+  config: {
+    duration: number;
+    mode: "countdown" | "countup";
+    fontSize: number;
+    fontColor: string;
+  };
+}
+
+export default function WidgetConfig() {
+  const { id } = useParams();
+  const [widget, setWidget] = useState<WidgetData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+    fetchWidget();
+  }, [id, user, navigate]);
+
+  const fetchWidget = async () => {
+    const { data, error } = await supabase
+      .from("widgets")
+      .select("*")
+      .eq("id", id)
+      .single();
+
+    if (error) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to load widget",
+      });
+      navigate("/dashboard");
+    } else {
+      setWidget(data as any);
+    }
+    setLoading(false);
+  };
+
+  const updateWidget = async (updates: Partial<WidgetData>) => {
+    if (!widget) return;
+
+    const { error } = await supabase
+      .from("widgets")
+      .update(updates)
+      .eq("id", widget.id);
+
+    if (error) {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: "Failed to update widget",
+      });
+    }
+  };
+
+  const handleConfigChange = (key: string, value: any) => {
+    if (!widget) return;
+    
+    const newConfig = { ...widget.config, [key]: value };
+    setWidget({ ...widget, config: newConfig });
+    updateWidget({ config: newConfig });
+  };
+
+  const handleNameChange = (name: string) => {
+    if (!widget) return;
+    setWidget({ ...widget, name });
+    updateWidget({ name });
+  };
+
+  const copyOverlayUrl = () => {
+    const url = `${window.location.origin}/overlay/${id}`;
+    navigator.clipboard.writeText(url);
+    toast({
+      title: "Copied!",
+      description: "Overlay URL copied to clipboard",
+    });
+  };
+
+  if (loading || !widget) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <p className="text-muted-foreground">Loading...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="border-b border-border">
+        <div className="container mx-auto px-4 py-4">
+          <Button variant="ghost" onClick={() => navigate("/dashboard")}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to Dashboard
+          </Button>
+        </div>
+      </header>
+
+      <main className="container mx-auto px-4 py-8 grid lg:grid-cols-2 gap-8">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Widget Settings</CardTitle>
+              <CardDescription>Configure your timer widget</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Widget Name</Label>
+                <Input
+                  id="name"
+                  value={widget.name}
+                  onChange={(e) => handleNameChange(e.target.value)}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="mode">Timer Mode</Label>
+                <Select 
+                  value={widget.config.mode} 
+                  onValueChange={(v) => handleConfigChange("mode", v)}
+                >
+                  <SelectTrigger id="mode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="countdown">Countdown</SelectItem>
+                    <SelectItem value="countup">Count Up</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="duration">Duration (seconds)</Label>
+                <Input
+                  id="duration"
+                  type="number"
+                  value={widget.config.duration}
+                  onChange={(e) => handleConfigChange("duration", parseInt(e.target.value))}
+                  min="1"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="fontSize">Font Size (px)</Label>
+                <Input
+                  id="fontSize"
+                  type="number"
+                  value={widget.config.fontSize}
+                  onChange={(e) => handleConfigChange("fontSize", parseInt(e.target.value))}
+                  min="12"
+                  max="200"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="fontColor">Font Color</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="fontColor"
+                    type="color"
+                    value={widget.config.fontColor}
+                    onChange={(e) => handleConfigChange("fontColor", e.target.value)}
+                    className="w-20 h-10"
+                  />
+                  <Input
+                    value={widget.config.fontColor}
+                    onChange={(e) => handleConfigChange("fontColor", e.target.value)}
+                    className="flex-1"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Overlay URL</CardTitle>
+              <CardDescription>Use this URL in your streaming software (OBS, Streamlabs, etc.)</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex gap-2">
+                <Input 
+                  value={`${window.location.origin}/overlay/${id}`} 
+                  readOnly 
+                  className="flex-1"
+                />
+                <Button onClick={copyOverlayUrl}>
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Preview</CardTitle>
+              <CardDescription>Live preview of your timer widget</CardDescription>
+            </CardHeader>
+            <CardContent className="bg-black rounded-lg p-8 min-h-[300px] flex items-center justify-center">
+              <TimerWidget config={widget.config} />
+            </CardContent>
+          </Card>
+        </div>
+      </main>
+    </div>
+  );
+}
