@@ -82,7 +82,11 @@ export default function Dashboard() {
           duration: 600,
           mode: "countdown",
           fontSize: 48,
-          fontColor: "#ffffff"
+          fontColor: "#ffffff",
+          completion_behavior: "keep",
+          completion_message: "Time's up!",
+          completion_blink: false,
+          completion_color: "#ff0000"
         }
       })
       .select()

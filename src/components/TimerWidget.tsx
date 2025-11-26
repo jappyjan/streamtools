@@ -10,6 +10,10 @@ interface TimerConfig {
   start_timestamp?: string | null;
   is_running?: boolean;
   current_time?: number;
+  completion_behavior?: "keep" | "hide" | "message";
+  completion_message?: string;
+  completion_blink?: boolean;
+  completion_color?: string;
 }
 
 interface TimerWidgetProps {
@@ -20,6 +24,16 @@ interface TimerWidgetProps {
 
 export default function TimerWidget({ config, showControls = false, onUpdateState }: TimerWidgetProps) {
   const [time, setTime] = useState(0);
+  const [isComplete, setIsComplete] = useState(false);
+
+  // Cap current time if duration changes and current time is above it
+  useEffect(() => {
+    if (config.current_time !== undefined && config.current_time > config.duration) {
+      if (onUpdateState) {
+        onUpdateState({ current_time: config.duration });
+      }
+    }
+  }, [config.duration, config.current_time, onUpdateState]);
 
   // Calculate current time based on state
   useEffect(() => {
@@ -32,14 +46,38 @@ export default function TimerWidget({ config, showControls = false, onUpdateStat
         if (config.mode === "countdown") {
           const remaining = Math.max(0, (config.current_time || config.duration) - elapsed);
           setTime(remaining);
-          if (remaining <= 0 && onUpdateState) {
-            onUpdateState({ is_running: false, current_time: 0 });
+          if (remaining <= 0) {
+            setIsComplete(true);
+            if (onUpdateState) {
+              onUpdateState({ is_running: false, current_time: 0 });
+            }
+          } else {
+            setIsComplete(false);
           }
         } else {
-          setTime((config.current_time || 0) + elapsed);
+          // Count up mode - stop at duration
+          const newTime = (config.current_time || 0) + elapsed;
+          if (newTime >= config.duration) {
+            setTime(config.duration);
+            setIsComplete(true);
+            if (onUpdateState) {
+              onUpdateState({ is_running: false, current_time: config.duration });
+            }
+          } else {
+            setTime(newTime);
+            setIsComplete(false);
+          }
         }
       } else {
-        setTime(config.current_time ?? (config.mode === "countdown" ? config.duration : 0));
+        const currentTime = config.current_time ?? (config.mode === "countdown" ? config.duration : 0);
+        setTime(currentTime);
+        
+        // Check if we're at completion state
+        if (config.mode === "countdown") {
+          setIsComplete(currentTime === 0);
+        } else {
+          setIsComplete(currentTime >= config.duration);
+        }
       }
     };
 
@@ -96,17 +134,28 @@ export default function TimerWidget({ config, showControls = false, onUpdateStat
     });
   };
 
+  // Determine what to show based on completion state
+  const shouldHide = isComplete && config.completion_behavior === "hide";
+  const showMessage = isComplete && config.completion_behavior === "message";
+  const shouldBlink = isComplete && config.completion_blink && (config.completion_behavior === "keep" || config.completion_behavior === "message");
+  const completionColor = isComplete && config.completion_color ? config.completion_color : config.fontColor;
+
+  if (shouldHide) {
+    return null;
+  }
+
   return (
     <div className="flex flex-col items-center gap-4">
       <div
         style={{
           fontSize: `${config.fontSize}px`,
-          color: config.fontColor,
+          color: completionColor,
           fontWeight: "bold",
           fontFamily: "monospace",
         }}
+        className={shouldBlink ? "animate-pulse" : ""}
       >
-        {formatTime(time)}
+        {showMessage ? (config.completion_message || "Time's up!") : formatTime(time)}
       </div>
       {showControls && (
         <div className="flex gap-2">
