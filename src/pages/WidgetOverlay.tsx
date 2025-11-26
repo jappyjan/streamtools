@@ -17,8 +17,15 @@ export default function WidgetOverlay() {
   const [widget, setWidget] = useState<WidgetData | null>(null);
 
   useEffect(() => {
+    // Add overlay-body class for transparent background
+    document.body.classList.add('overlay-body');
+    
     fetchWidget();
     setupRealtimeSubscription();
+
+    return () => {
+      document.body.classList.remove('overlay-body');
+    };
   }, [id]);
 
   const setupRealtimeSubscription = () => {
@@ -60,7 +67,7 @@ export default function WidgetOverlay() {
   }
 
   return (
-    <div className="min-h-screen bg-transparent flex items-center justify-center p-8">
+    <div className="min-h-screen flex items-center justify-center p-8">
       <TimerWidget config={widget.config} />
     </div>
   );

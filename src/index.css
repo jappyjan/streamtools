@@ -157,4 +157,10 @@ All colors MUST be HSL.
   body {
     @apply bg-background text-foreground;
   }
+
+  /* Transparent background for overlay pages */
+  body.overlay-body,
+  body.overlay-body #root {
+    background: transparent !important;
+  }
 }
