@@ -9,6 +9,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import WidgetConfig from "./pages/WidgetConfig";
 import WidgetOverlay from "./pages/WidgetOverlay";
+import CreditsConfig from "./pages/CreditsConfig";
+import TwitchCallback from "./pages/TwitchCallback";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +28,8 @@ const App = () => (
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/widget/:id" element={<WidgetConfig />} />
             <Route path="/overlay/:id" element={<WidgetOverlay />} />
+            <Route path="/credits/:id" element={<CreditsConfig />} />
+            <Route path="/twitch-callback" element={<TwitchCallback />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
