@@ -6,7 +6,65 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-interface TwitchConnection {
+// Encryption utilities using AES-GCM
+async function getEncryptionKey(): Promise<CryptoKey> {
+  const keyString = Deno.env.get('TOKEN_ENCRYPTION_KEY');
+  if (!keyString) {
+    throw new Error('TOKEN_ENCRYPTION_KEY not configured');
+  }
+  
+  // Hash the key to ensure it's exactly 256 bits
+  const encoder = new TextEncoder();
+  const keyData = await crypto.subtle.digest('SHA-256', encoder.encode(keyString));
+  
+  return await crypto.subtle.importKey(
+    'raw',
+    keyData,
+    { name: 'AES-GCM' },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function encrypt(plaintext: string): Promise<string> {
+  const key = await getEncryptionKey();
+  const encoder = new TextEncoder();
+  const iv = crypto.getRandomValues(new Uint8Array(12)); // 96-bit IV for AES-GCM
+  
+  const encrypted = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encoder.encode(plaintext)
+  );
+  
+  // Combine IV + ciphertext and encode as base64
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  
+  return btoa(String.fromCharCode(...combined));
+}
+
+async function decrypt(ciphertext: string): Promise<string> {
+  const key = await getEncryptionKey();
+  
+  // Decode from base64
+  const combined = new Uint8Array(atob(ciphertext).split('').map(c => c.charCodeAt(0)));
+  
+  // Extract IV and ciphertext
+  const iv = combined.slice(0, 12);
+  const encrypted = combined.slice(12);
+  
+  const decrypted = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    encrypted
+  );
+  
+  return new TextDecoder().decode(decrypted);
+}
+
+interface DecryptedConnection {
   client_id: string;
   client_secret: string;
   access_token: string;
@@ -16,10 +74,29 @@ interface TwitchConnection {
   twitch_username: string;
 }
 
+async function decryptConnection(connection: any): Promise<DecryptedConnection> {
+  const [client_id, client_secret, access_token, refresh_token] = await Promise.all([
+    decrypt(connection.client_id),
+    decrypt(connection.client_secret),
+    decrypt(connection.access_token),
+    decrypt(connection.refresh_token)
+  ]);
+  
+  return {
+    client_id,
+    client_secret,
+    access_token,
+    refresh_token,
+    token_expires_at: connection.token_expires_at,
+    twitch_user_id: connection.twitch_user_id,
+    twitch_username: connection.twitch_username
+  };
+}
+
 async function refreshTokenIfNeeded(
   supabase: any,
   userId: string,
-  connection: TwitchConnection
+  connection: DecryptedConnection
 ): Promise<string> {
   const expiresAt = new Date(connection.token_expires_at);
   const now = new Date();
@@ -46,11 +123,17 @@ async function refreshTokenIfNeeded(
     const tokens = await tokenResponse.json();
     const newExpiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
 
+    // Encrypt new tokens before storing
+    const [encryptedAccessToken, encryptedRefreshToken] = await Promise.all([
+      encrypt(tokens.access_token),
+      encrypt(tokens.refresh_token)
+    ]);
+
     await supabase
       .from('twitch_connections')
       .update({
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token,
+        access_token: encryptedAccessToken,
+        refresh_token: encryptedRefreshToken,
         token_expires_at: newExpiresAt,
       })
       .eq('user_id', userId);
@@ -109,7 +192,6 @@ serve(async (req) => {
     
     console.log(`Authenticated user: ${user.id}`);
     
-    // Use the authenticated user's ID - ignore any user_id from request body
     const userId = user.id;
     
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
@@ -123,17 +205,21 @@ serve(async (req) => {
     console.log(`Fetching Twitch data for user ${userId}:`, data_types);
 
     // Get user's Twitch connection
-    const { data: connection, error: fetchError } = await supabase
+    const { data: connectionRaw, error: fetchError } = await supabase
       .from('twitch_connections')
       .select('*')
       .eq('user_id', userId)
       .single();
 
-    if (fetchError || !connection) {
+    if (fetchError || !connectionRaw) {
       throw new Error('No Twitch connection found. Please connect your Twitch account.');
     }
 
-    // Refresh token if needed
+    // Decrypt stored credentials
+    console.log('Decrypting stored credentials...');
+    const connection = await decryptConnection(connectionRaw);
+
+    // Refresh token if needed (using decrypted credentials)
     const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
     const clientId = connection.client_id;
     const broadcasterId = connection.twitch_user_id;
@@ -147,7 +233,6 @@ serve(async (req) => {
       try {
         switch (dataType) {
           case 'subscribers':
-            // Requires channel:read:subscriptions scope
             const subsData = await fetchTwitchAPI(
               `/subscriptions?broadcaster_id=${broadcasterId}&first=100`,
               accessToken,
@@ -161,7 +246,6 @@ serve(async (req) => {
             break;
 
           case 'followers':
-            // Get channel followers
             const followersData = await fetchTwitchAPI(
               `/channels/followers?broadcaster_id=${broadcasterId}&first=100`,
               accessToken,
@@ -174,7 +258,6 @@ serve(async (req) => {
             break;
 
           case 'chatters':
-            // Get chatters in channel
             const chattersData = await fetchTwitchAPI(
               `/chat/chatters?broadcaster_id=${broadcasterId}&moderator_id=${broadcasterId}&first=100`,
               accessToken,
@@ -186,7 +269,6 @@ serve(async (req) => {
             break;
 
           case 'cheerers':
-            // Get bits leaderboard (all time)
             const cheersData = await fetchTwitchAPI(
               `/bits/leaderboard?count=100`,
               accessToken,
@@ -200,7 +282,6 @@ serve(async (req) => {
             break;
 
           case 'top_cheerers_day':
-            // Get bits leaderboard for today (current stream approximation)
             const topCheersDayData = await fetchTwitchAPI(
               `/bits/leaderboard?count=25&period=day`,
               accessToken,
@@ -214,7 +295,6 @@ serve(async (req) => {
             break;
 
           case 'top_cheerers_week':
-            // Get bits leaderboard for this week
             const topCheersWeekData = await fetchTwitchAPI(
               `/bits/leaderboard?count=25&period=week`,
               accessToken,
@@ -228,7 +308,6 @@ serve(async (req) => {
             break;
 
           case 'recent_followers':
-            // Get most recent followers (useful for "new followers this stream")
             const recentFollowersData = await fetchTwitchAPI(
               `/channels/followers?broadcaster_id=${broadcasterId}&first=25`,
               accessToken,
@@ -241,7 +320,6 @@ serve(async (req) => {
             break;
 
           case 'recent_subscribers':
-            // Get recent subscribers
             const recentSubsData = await fetchTwitchAPI(
               `/subscriptions?broadcaster_id=${broadcasterId}&first=25`,
               accessToken,
