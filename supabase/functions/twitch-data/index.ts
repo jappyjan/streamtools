@@ -89,22 +89,44 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    
+    // Verify the caller's identity from the Authorization header
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      throw new Error('Missing authorization header');
+    }
+    
+    const token = authHeader.replace('Bearer ', '');
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
+    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser(token);
+    
+    if (authError || !user) {
+      console.error('Auth error:', authError);
+      throw new Error('Unauthorized: Invalid or expired token');
+    }
+    
+    console.log(`Authenticated user: ${user.id}`);
+    
+    // Use the authenticated user's ID - ignore any user_id from request body
+    const userId = user.id;
+    
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { user_id, data_types } = await req.json();
+    const { data_types } = await req.json();
     
-    if (!user_id || !data_types || !Array.isArray(data_types)) {
-      throw new Error('Missing user_id or data_types');
+    if (!data_types || !Array.isArray(data_types)) {
+      throw new Error('Missing data_types');
     }
 
-    console.log(`Fetching Twitch data for user ${user_id}:`, data_types);
+    console.log(`Fetching Twitch data for user ${userId}:`, data_types);
 
     // Get user's Twitch connection
     const { data: connection, error: fetchError } = await supabase
       .from('twitch_connections')
       .select('*')
-      .eq('user_id', user_id)
+      .eq('user_id', userId)
       .single();
 
     if (fetchError || !connection) {
@@ -112,7 +134,7 @@ serve(async (req) => {
     }
 
     // Refresh token if needed
-    const accessToken = await refreshTokenIfNeeded(supabase, user_id, connection);
+    const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
     const clientId = connection.client_id;
     const broadcasterId = connection.twitch_user_id;
 

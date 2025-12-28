@@ -14,7 +14,26 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    
+    // Verify the caller's identity from the Authorization header
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      throw new Error('Missing authorization header');
+    }
+    
+    const token = authHeader.replace('Bearer ', '');
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
+    const { data: { user: authUser }, error: authError } = await supabaseAuth.auth.getUser(token);
+    
+    if (authError || !authUser) {
+      console.error('Auth error:', authError);
+      throw new Error('Unauthorized: Invalid or expired token');
+    }
+    
+    console.log(`Authenticated user: ${authUser.id}`);
+    
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     const { action, code, user_id, client_id, client_secret, redirect_uri } = await req.json();
@@ -22,7 +41,8 @@ serve(async (req) => {
 
     if (action === 'exchange') {
       // Exchange authorization code for tokens
-      if (!code || !user_id || !client_id || !client_secret || !redirect_uri) {
+      // Use the authenticated user's ID, not from request body
+      if (!code || !client_id || !client_secret || !redirect_uri) {
         throw new Error('Missing required parameters for token exchange');
       }
 
@@ -70,7 +90,7 @@ serve(async (req) => {
       const { error: upsertError } = await supabase
         .from('twitch_connections')
         .upsert({
-          user_id,
+          user_id: authUser.id, // Use authenticated user, not request body
           twitch_user_id: twitchUser.id,
           twitch_username: twitchUser.login,
           client_id,
@@ -95,17 +115,13 @@ serve(async (req) => {
     }
 
     if (action === 'refresh') {
-      // Refresh tokens for a user
-      if (!user_id) {
-        throw new Error('Missing user_id for token refresh');
-      }
-
-      console.log('Refreshing tokens for user:', user_id);
+      // Refresh tokens for the authenticated user only
+      console.log('Refreshing tokens for user:', authUser.id);
       
       const { data: connection, error: fetchError } = await supabase
         .from('twitch_connections')
         .select('*')
-        .eq('user_id', user_id)
+        .eq('user_id', authUser.id) // Use authenticated user, not request body
         .single();
 
       if (fetchError || !connection) {
@@ -139,7 +155,7 @@ serve(async (req) => {
           refresh_token: tokens.refresh_token,
           token_expires_at: expiresAt,
         })
-        .eq('user_id', user_id);
+        .eq('user_id', authUser.id); // Use authenticated user
 
       if (updateError) {
         throw new Error(`Failed to update tokens: ${updateError.message}`);
