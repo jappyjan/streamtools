@@ -113,7 +113,7 @@ export default function CreditsConfig() {
       .from("twitch_connections")
       .select("twitch_username, client_id")
       .eq("user_id", user?.id)
-      .single();
+      .maybeSingle();
 
     if (data) {
       setTwitchConnection(data);
