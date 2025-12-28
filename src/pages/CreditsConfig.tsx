@@ -94,8 +94,15 @@ export default function CreditsConfig() {
       }
 
       const rawConfig = data.config as Record<string, unknown>;
+      const savedSections = (rawConfig?.sections as CreditsSection[]) || [];
+      
+      // Merge saved sections with any new default sections that don't exist yet
+      const existingDataTypes = new Set(savedSections.map(s => s.dataType));
+      const missingSections = defaultSections.filter(s => !existingDataTypes.has(s.dataType));
+      const mergedSections = [...savedSections, ...missingSections];
+      
       const config: CreditsConfig = {
-        sections: (rawConfig?.sections as CreditsSection[]) || defaultSections,
+        sections: mergedSections,
         fontSize: (rawConfig?.fontSize as number) || 24,
         fontColor: (rawConfig?.fontColor as string) || '#ffffff',
         titleFontSize: (rawConfig?.titleFontSize as number) || 32,
