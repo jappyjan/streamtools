@@ -5,7 +5,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Timer, Copy, Settings, Trash2, LogOut, Film } from "lucide-react";
+import { Timer, Copy, Settings, Trash2, LogOut, Film, Plus } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface Widget {
   id: string;
@@ -89,20 +95,38 @@ export default function Dashboard() {
             <h2 className="text-3xl font-bold mb-2">Your Widgets</h2>
             <p className="text-muted-foreground">Create and manage your stream overlays</p>
           </div>
-          <div className="flex gap-2">
-            <Button onClick={createTimerWidget}><Timer className="mr-2 h-4 w-4" />New Timer</Button>
-            <Button onClick={createCreditsWidget} variant="secondary"><Film className="mr-2 h-4 w-4" />New Credits</Button>
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button><Plus className="mr-2 h-4 w-4" />New Widget</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={createTimerWidget}>
+                <Timer className="mr-2 h-4 w-4" />Timer
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={createCreditsWidget}>
+                <Film className="mr-2 h-4 w-4" />Credits
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         {widgets.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
               <Timer className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
               <p className="text-muted-foreground mb-4">No widgets yet. Create your first widget!</p>
-              <div className="flex gap-2 justify-center">
-                <Button onClick={createTimerWidget}><Timer className="mr-2 h-4 w-4" />Create Timer</Button>
-                <Button onClick={createCreditsWidget} variant="secondary"><Film className="mr-2 h-4 w-4" />Create Credits</Button>
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button><Plus className="mr-2 h-4 w-4" />Create Widget</Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={createTimerWidget}>
+                    <Timer className="mr-2 h-4 w-4" />Timer
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={createCreditsWidget}>
+                    <Film className="mr-2 h-4 w-4" />Credits
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </CardContent>
           </Card>
         ) : (
