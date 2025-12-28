@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown } from "lucide-react";
 import CreditsWidget from "@/components/CreditsWidget";
 
 interface CreditsSection {
@@ -158,6 +158,19 @@ export default function CreditsConfig() {
     handleConfigChange('sections', widget.config.sections.filter(s => s.id !== sectionId));
   };
 
+  const moveSection = (sectionId: string, direction: 'up' | 'down') => {
+    if (!widget) return;
+    const sections = [...widget.config.sections];
+    const index = sections.findIndex(s => s.id === sectionId);
+    if (index === -1) return;
+    
+    const newIndex = direction === 'up' ? index - 1 : index + 1;
+    if (newIndex < 0 || newIndex >= sections.length) return;
+    
+    [sections[index], sections[newIndex]] = [sections[newIndex], sections[index]];
+    handleConfigChange('sections', sections);
+  };
+
   const handleNameChange = (name: string) => {
     if (!widget) return;
     setWidget({ ...widget, name });
@@ -303,10 +316,30 @@ export default function CreditsConfig() {
               <Button variant="outline" size="sm" onClick={addCustomSection}><Plus className="mr-2 h-4 w-4" />Add Custom</Button>
             </CardHeader>
             <CardContent className="space-y-4">
-              {widget.config.sections.map((section) => (
+              {widget.config.sections.map((section, index) => (
                 <div key={section.id} className="border border-border rounded-lg p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
+                      <div className="flex flex-col">
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6" 
+                          onClick={() => moveSection(section.id, 'up')}
+                          disabled={index === 0}
+                        >
+                          <ChevronUp className="h-4 w-4" />
+                        </Button>
+                        <Button 
+                          variant="ghost" 
+                          size="icon" 
+                          className="h-6 w-6" 
+                          onClick={() => moveSection(section.id, 'down')}
+                          disabled={index === widget.config.sections.length - 1}
+                        >
+                          <ChevronDown className="h-4 w-4" />
+                        </Button>
+                      </div>
                       <Checkbox checked={section.enabled} onCheckedChange={(checked) => handleSectionChange(section.id, 'enabled', checked)} />
                       <Input value={section.title} onChange={(e) => handleSectionChange(section.id, 'title', e.target.value)} className="w-48" />
                     </div>
