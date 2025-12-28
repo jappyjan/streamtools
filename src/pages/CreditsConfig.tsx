@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown } from "lucide-react";
-import CreditsWidget from "@/components/CreditsWidget";
+
 
 interface CreditsSection {
   id: string;
@@ -381,9 +381,15 @@ export default function CreditsConfig() {
 
         <div>
           <Card>
-            <CardHeader><CardTitle>Preview</CardTitle><CardDescription>Preview of your credits widget</CardDescription></CardHeader>
-            <CardContent className="bg-black rounded-lg overflow-hidden">
-              <CreditsWidget config={widget.config} twitchData={twitchData} isPreview={true} />
+            <CardHeader><CardTitle>Preview</CardTitle><CardDescription>Live preview at 1080x720 resolution</CardDescription></CardHeader>
+            <CardContent className="bg-black rounded-lg overflow-hidden p-0">
+              <div className="w-full" style={{ aspectRatio: '1080 / 720' }}>
+                <iframe
+                  src={`${window.location.origin}/overlay/${id}`}
+                  className="w-full h-full border-0"
+                  title="Widget Preview"
+                />
+              </div>
             </CardContent>
           </Card>
         </div>
