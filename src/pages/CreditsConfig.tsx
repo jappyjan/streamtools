@@ -59,18 +59,21 @@ export default function CreditsConfig() {
   const [fetchingData, setFetchingData] = useState(false);
   const [clientId, setClientId] = useState('');
   const [clientSecret, setClientSecret] = useState('');
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
   useEffect(() => {
+    // Wait for auth to finish loading
+    if (authLoading) return;
+    
     if (!user) {
       navigate("/auth");
       return;
     }
     fetchWidget();
     fetchTwitchConnection();
-  }, [id, user]);
+  }, [id, user, authLoading]);
 
   const fetchWidget = async () => {
     try {
@@ -198,7 +201,7 @@ export default function CreditsConfig() {
     }
   };
 
-  if (loading) {
+  if (loading || authLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
   }
 
