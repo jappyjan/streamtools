@@ -4,7 +4,7 @@ interface CreditsSection {
   id: string;
   title: string;
   enabled: boolean;
-  dataType: 'subscribers' | 'followers' | 'chatters' | 'cheerers' | 'moderators' | 'vips' | 'custom';
+  dataType: 'subscribers' | 'followers' | 'chatters' | 'cheerers' | 'moderators' | 'vips' | 'custom' | 'top_cheerers_day' | 'top_cheerers_week' | 'recent_followers' | 'recent_subscribers';
   customNames?: string[];
 }
 
