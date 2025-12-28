@@ -15,7 +15,7 @@ interface CreditsSection {
   id: string;
   title: string;
   enabled: boolean;
-  dataType: 'subscribers' | 'followers' | 'chatters' | 'cheerers' | 'moderators' | 'vips' | 'custom';
+  dataType: 'subscribers' | 'followers' | 'chatters' | 'cheerers' | 'moderators' | 'vips' | 'custom' | 'top_cheerers_day' | 'top_cheerers_week' | 'recent_followers' | 'recent_subscribers';
   customNames?: string[];
 }
 
@@ -48,6 +48,10 @@ const defaultSections: CreditsSection[] = [
   { id: '4', title: 'Chatters', enabled: false, dataType: 'chatters' },
   { id: '5', title: 'Moderators', enabled: false, dataType: 'moderators' },
   { id: '6', title: 'VIPs', enabled: false, dataType: 'vips' },
+  { id: '7', title: 'Top Cheerers (Today)', enabled: false, dataType: 'top_cheerers_day' },
+  { id: '8', title: 'Top Cheerers (This Week)', enabled: false, dataType: 'top_cheerers_week' },
+  { id: '9', title: 'Recent Followers', enabled: false, dataType: 'recent_followers' },
+  { id: '10', title: 'Recent Subscribers', enabled: false, dataType: 'recent_subscribers' },
 ];
 
 export default function CreditsConfig() {

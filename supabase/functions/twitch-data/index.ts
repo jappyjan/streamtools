@@ -164,7 +164,7 @@ serve(async (req) => {
             break;
 
           case 'cheerers':
-            // Get bits leaderboard
+            // Get bits leaderboard (all time)
             const cheersData = await fetchTwitchAPI(
               `/bits/leaderboard?count=100`,
               accessToken,
@@ -174,6 +174,61 @@ serve(async (req) => {
               user_name: c.user_name,
               score: c.score,
               rank: c.rank,
+            })) || [];
+            break;
+
+          case 'top_cheerers_day':
+            // Get bits leaderboard for today (current stream approximation)
+            const topCheersDayData = await fetchTwitchAPI(
+              `/bits/leaderboard?count=25&period=day`,
+              accessToken,
+              clientId
+            );
+            result.top_cheerers_day = topCheersDayData.data?.map((c: any) => ({
+              user_name: c.user_name,
+              score: c.score,
+              rank: c.rank,
+            })) || [];
+            break;
+
+          case 'top_cheerers_week':
+            // Get bits leaderboard for this week
+            const topCheersWeekData = await fetchTwitchAPI(
+              `/bits/leaderboard?count=25&period=week`,
+              accessToken,
+              clientId
+            );
+            result.top_cheerers_week = topCheersWeekData.data?.map((c: any) => ({
+              user_name: c.user_name,
+              score: c.score,
+              rank: c.rank,
+            })) || [];
+            break;
+
+          case 'recent_followers':
+            // Get most recent followers (useful for "new followers this stream")
+            const recentFollowersData = await fetchTwitchAPI(
+              `/channels/followers?broadcaster_id=${broadcasterId}&first=25`,
+              accessToken,
+              clientId
+            );
+            result.recent_followers = recentFollowersData.data?.map((f: any) => ({
+              user_name: f.user_name,
+              followed_at: f.followed_at,
+            })) || [];
+            break;
+
+          case 'recent_subscribers':
+            // Get recent subscribers
+            const recentSubsData = await fetchTwitchAPI(
+              `/subscriptions?broadcaster_id=${broadcasterId}&first=25`,
+              accessToken,
+              clientId
+            );
+            result.recent_subscribers = recentSubsData.data?.map((sub: any) => ({
+              user_name: sub.user_name,
+              tier: sub.tier,
+              is_gift: sub.is_gift,
             })) || [];
             break;
 
