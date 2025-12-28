@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Timer, Copy, Settings, Trash2, LogOut } from "lucide-react";
+import { Timer, Copy, Settings, Trash2, LogOut, Film } from "lucide-react";
 
 interface Widget {
   id: string;
@@ -34,115 +34,45 @@ export default function Dashboard() {
   const setupRealtimeSubscription = () => {
     const channel = supabase
       .channel('widgets-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'widgets'
-        },
-        () => {
-          fetchWidgets();
-        }
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'widgets' }, () => fetchWidgets())
       .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   };
 
   const fetchWidgets = async () => {
-    const { data, error } = await supabase
-      .from("widgets")
-      .select("*")
-      .eq("user_id", user?.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to load widgets",
-      });
-    } else {
-      setWidgets(data || []);
-    }
+    const { data, error } = await supabase.from("widgets").select("*").eq("user_id", user?.id).order("created_at", { ascending: false });
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to load widgets" }); }
+    else { setWidgets(data || []); }
     setLoading(false);
   };
 
-  const createWidget = async () => {
-    const { data, error } = await supabase
-      .from("widgets")
-      .insert({
-        user_id: user?.id,
-        name: "New Timer",
-        type: "timer",
-        config: {
-          duration: 600,
-          mode: "countdown",
-          fontSize: 48,
-          fontColor: "#ffffff",
-          completion_behavior: "keep",
-          completion_message: "Time's up!",
-          completion_blink: false,
-          completion_color: "#ff0000"
-        }
-      })
-      .select()
-      .single();
+  const createTimerWidget = async () => {
+    const { data, error } = await supabase.from("widgets").insert({ user_id: user?.id, name: "New Timer", type: "timer", config: { duration: 600, mode: "countdown", fontSize: 48, fontColor: "#ffffff", completion_behavior: "keep", completion_message: "Time's up!", completion_blink: false, completion_color: "#ff0000" } }).select().single();
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
+    else { navigate(`/widget/${data.id}`); }
+  };
 
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to create widget",
-      });
-    } else {
-      navigate(`/widget/${data.id}`);
-    }
+  const createCreditsWidget = async () => {
+    const { data, error } = await supabase.from("widgets").insert({ user_id: user?.id, name: "New Credits", type: "credits", config: { sections: [{ id: '1', title: 'Subscribers', enabled: true, dataType: 'subscribers' }, { id: '2', title: 'Followers', enabled: true, dataType: 'followers' }], fontSize: 24, fontColor: "#ffffff", titleFontSize: 32, titleColor: "#ffffff", scrollSpeed: 50, backgroundColor: "#000000", showBackground: false } }).select().single();
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
+    else { navigate(`/credits/${data.id}`); }
   };
 
   const deleteWidget = async (id: string) => {
-    const { error } = await supabase
-      .from("widgets")
-      .delete()
-      .eq("id", id);
-
-    if (error) {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to delete widget",
-      });
-    } else {
-      toast({
-        title: "Success",
-        description: "Widget deleted",
-      });
-    }
+    const { error } = await supabase.from("widgets").delete().eq("id", id);
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to delete widget" }); }
+    else { toast({ title: "Success", description: "Widget deleted" }); }
   };
 
   const copyOverlayUrl = (id: string) => {
-    const url = `${window.location.origin}/overlay/${id}`;
-    navigator.clipboard.writeText(url);
-    toast({
-      title: "Copied!",
-      description: "Overlay URL copied to clipboard",
-    });
+    navigator.clipboard.writeText(`${window.location.origin}/overlay/${id}`);
+    toast({ title: "Copied!", description: "Overlay URL copied to clipboard" });
   };
 
-  const handleSignOut = async () => {
-    await signOut();
-    navigate("/auth");
-  };
+  const handleSignOut = async () => { await signOut(); navigate("/auth"); };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
+    return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
   }
 
   return (
@@ -150,34 +80,29 @@ export default function Dashboard() {
       <header className="border-b border-border">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold">StreamKit</h1>
-          <Button variant="outline" onClick={handleSignOut}>
-            <LogOut className="mr-2 h-4 w-4" />
-            Sign Out
-          </Button>
+          <Button variant="outline" onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" />Sign Out</Button>
         </div>
       </header>
-
       <main className="container mx-auto px-4 py-8">
         <div className="flex justify-between items-center mb-8">
           <div>
             <h2 className="text-3xl font-bold mb-2">Your Widgets</h2>
             <p className="text-muted-foreground">Create and manage your stream overlays</p>
           </div>
-          <Button onClick={createWidget}>
-            <Plus className="mr-2 h-4 w-4" />
-            New Timer
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={createTimerWidget}><Timer className="mr-2 h-4 w-4" />New Timer</Button>
+            <Button onClick={createCreditsWidget} variant="secondary"><Film className="mr-2 h-4 w-4" />New Credits</Button>
+          </div>
         </div>
-
         {widgets.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center">
               <Timer className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-muted-foreground mb-4">No widgets yet. Create your first timer!</p>
-              <Button onClick={createWidget}>
-                <Plus className="mr-2 h-4 w-4" />
-                Create Timer
-              </Button>
+              <p className="text-muted-foreground mb-4">No widgets yet. Create your first widget!</p>
+              <div className="flex gap-2 justify-center">
+                <Button onClick={createTimerWidget}><Timer className="mr-2 h-4 w-4" />Create Timer</Button>
+                <Button onClick={createCreditsWidget} variant="secondary"><Film className="mr-2 h-4 w-4" />Create Credits</Button>
+              </div>
             </CardContent>
           </Card>
         ) : (
@@ -186,35 +111,16 @@ export default function Dashboard() {
               <Card key={widget.id} className="hover:shadow-lg transition-shadow">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <Timer className="h-5 w-5" />
+                    {widget.type === 'credits' ? <Film className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
                     {widget.name}
                   </CardTitle>
-                  <CardDescription>
-                    Created {new Date(widget.created_at).toLocaleDateString()}
-                  </CardDescription>
+                  <CardDescription>{widget.type === 'credits' ? 'Credits' : 'Timer'} • Created {new Date(widget.created_at).toLocaleDateString()}</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2">
+                <CardContent>
                   <div className="flex gap-2">
-                    <Button 
-                      variant="secondary" 
-                      className="flex-1"
-                      onClick={() => navigate(`/widget/${widget.id}`)}
-                    >
-                      <Settings className="mr-2 h-4 w-4" />
-                      Configure
-                    </Button>
-                    <Button 
-                      variant="outline"
-                      onClick={() => copyOverlayUrl(widget.id)}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                    <Button 
-                      variant="destructive"
-                      onClick={() => deleteWidget(widget.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : `/widget/${widget.id}`)}><Settings className="mr-2 h-4 w-4" />Configure</Button>
+                    <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
+                    <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                 </CardContent>
               </Card>

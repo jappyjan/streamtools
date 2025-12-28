@@ -1,1 +1,7 @@
 project_id = "ajjyuynekxhcazzizsya"
+
+[functions.twitch-oauth]
+verify_jwt = false
+
+[functions.twitch-data]
+verify_jwt = false

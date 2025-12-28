@@ -32,6 +32,48 @@ export type Database = {
         }
         Relationships: []
       }
+      twitch_connections: {
+        Row: {
+          access_token: string | null
+          client_id: string
+          client_secret: string
+          created_at: string
+          id: string
+          refresh_token: string | null
+          token_expires_at: string | null
+          twitch_user_id: string | null
+          twitch_username: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          access_token?: string | null
+          client_id: string
+          client_secret: string
+          created_at?: string
+          id?: string
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          twitch_user_id?: string | null
+          twitch_username?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          access_token?: string | null
+          client_id?: string
+          client_secret?: string
+          created_at?: string
+          id?: string
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          twitch_user_id?: string | null
+          twitch_username?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       widgets: {
         Row: {
           config: Json

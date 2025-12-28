@@ -2,80 +2,54 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import TimerWidget from "@/components/TimerWidget";
+import CreditsWidget from "@/components/CreditsWidget";
 
 interface WidgetData {
-  config: {
-    duration: number;
-    mode: "countdown" | "countup";
-    fontSize: number;
-    fontColor: string;
-    start_timestamp?: string | null;
-    is_running?: boolean;
-    current_time?: number;
-    completion_behavior?: "keep" | "hide" | "message";
-    completion_message?: string;
-    completion_blink?: boolean;
-    completion_color?: string;
-  };
+  type: string;
+  config: any;
+  user_id: string;
 }
 
 export default function WidgetOverlay() {
   const { id } = useParams();
   const [widget, setWidget] = useState<WidgetData | null>(null);
+  const [twitchData, setTwitchData] = useState<Record<string, any[]>>({});
 
   useEffect(() => {
-    // Add overlay-body class for transparent background
     document.body.classList.add('overlay-body');
-    
     fetchWidget();
     setupRealtimeSubscription();
-
-    return () => {
-      document.body.classList.remove('overlay-body');
-    };
+    return () => { document.body.classList.remove('overlay-body'); };
   }, [id]);
 
   const setupRealtimeSubscription = () => {
-    const channel = supabase
-      .channel(`widget-${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'widgets',
-          filter: `id=eq.${id}`
-        },
-        (payload) => {
-          setWidget(payload.new as WidgetData);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    const channel = supabase.channel(`widget-${id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'widgets', filter: `id=eq.${id}` }, (payload) => { setWidget(payload.new as WidgetData); }).subscribe();
+    return () => { supabase.removeChannel(channel); };
   };
 
   const fetchWidget = async () => {
-    const { data } = await supabase
-      .from("widgets")
-      .select("config")
-      .eq("id", id)
-      .single();
-
-    if (data) {
-      setWidget(data as any);
-    }
+    const { data } = await supabase.from("widgets").select("type, config, user_id").eq("id", id).single();
+    if (data) { setWidget(data as WidgetData); if (data.type === 'credits') fetchTwitchData(data.user_id, data.config); }
   };
 
-  if (!widget) {
-    return null;
-  }
+  const fetchTwitchData = async (userId: string, config: any) => {
+    const enabledTypes = config.sections?.filter((s: any) => s.enabled && s.dataType !== 'custom').map((s: any) => s.dataType) || [];
+    if (enabledTypes.length === 0) return;
+    try {
+      const { data } = await supabase.functions.invoke('twitch-data', { body: { user_id: userId, data_types: enabledTypes } });
+      if (data) setTwitchData(data);
+    } catch (e) { console.error('Failed to fetch Twitch data:', e); }
+  };
+
+  if (!widget) return null;
 
   return (
     <div className="min-h-screen flex items-center justify-center p-8">
-      <TimerWidget config={widget.config} />
+      {widget.type === 'credits' ? (
+        <CreditsWidget config={widget.config} twitchData={twitchData} />
+      ) : (
+        <TimerWidget config={widget.config} />
+      )}
     </div>
   );
 }
