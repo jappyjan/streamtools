@@ -7,12 +7,20 @@ import { useToast } from "@/hooks/use-toast";
 export default function TwitchCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const [status, setStatus] = useState("Processing Twitch authorization...");
+  const [processed, setProcessed] = useState(false);
 
   useEffect(() => {
+    // Wait for auth to finish loading
+    if (authLoading) return;
+    // Don't process more than once
+    if (processed) return;
+
     const handleCallback = async () => {
+      setProcessed(true);
+      
       const code = searchParams.get("code");
       const error = searchParams.get("error");
 
@@ -75,7 +83,7 @@ export default function TwitchCallback() {
         });
 
         if (invokeError) throw invokeError;
-        if (data.error) throw new Error(data.error);
+        if (data?.error) throw new Error(data.error);
 
         // Clear stored credentials
         sessionStorage.removeItem("twitch_client_id");
@@ -83,7 +91,7 @@ export default function TwitchCallback() {
 
         toast({
           title: "Connected!",
-          description: `Successfully connected as ${data.twitch_username}`,
+          description: `Successfully connected as ${data?.twitch_username || 'your Twitch account'}`,
         });
 
         navigate("/dashboard");
@@ -99,7 +107,7 @@ export default function TwitchCallback() {
     };
 
     handleCallback();
-  }, [searchParams, user, navigate, toast]);
+  }, [searchParams, user, navigate, toast, authLoading, processed]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
