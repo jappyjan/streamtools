@@ -85,10 +85,11 @@ export default function CreditsConfig() {
         .from("widgets")
         .select("*")
         .eq("id", id)
+        .eq("user_id", user?.id)
         .single();
 
-      if (error) {
-        toast({ variant: "destructive", title: "Error", description: "Failed to load widget" });
+      if (error || !data) {
+        toast({ variant: "destructive", title: "Error", description: "Widget not found or access denied" });
         navigate("/dashboard");
         return;
       }
