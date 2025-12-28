@@ -51,13 +51,14 @@ export default function WidgetConfig() {
       .from("widgets")
       .select("*")
       .eq("id", id)
+      .eq("user_id", user?.id)
       .single();
 
-    if (error) {
+    if (error || !data) {
       toast({
         variant: "destructive",
         title: "Error",
-        description: "Failed to load widget",
+        description: "Widget not found or access denied",
       });
       navigate("/dashboard");
     } else {
