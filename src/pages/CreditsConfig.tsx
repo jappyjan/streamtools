@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown, Unlink } from "lucide-react";
 
 
 interface CreditsSection {
@@ -226,6 +226,23 @@ export default function CreditsConfig() {
     }
   };
 
+  const disconnectTwitch = async () => {
+    try {
+      const { error } = await supabase
+        .from("twitch_connections")
+        .delete()
+        .eq("user_id", user?.id);
+
+      if (error) throw error;
+
+      setTwitchConnection(null);
+      setTwitchData({});
+      toast({ title: "Disconnected", description: "Twitch account disconnected. You can reconnect with new credentials." });
+    } catch (error: any) {
+      toast({ variant: "destructive", title: "Error", description: error.message || "Failed to disconnect Twitch" });
+    }
+  };
+
   if (loading || authLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
   }
@@ -317,7 +334,20 @@ export default function CreditsConfig() {
                   <p className="text-sm text-muted-foreground">Create a Twitch app at <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" className="underline">dev.twitch.tv</a>. Set redirect URL to: {window.location.origin}/twitch-callback</p>
                 </>
               ) : (
-                <Button onClick={fetchTwitchData} disabled={fetchingData}><RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />{fetchingData ? 'Fetching...' : 'Fetch Data'}</Button>
+                <div className="space-y-4">
+                  <div className="flex gap-2">
+                    <Button onClick={fetchTwitchData} disabled={fetchingData} className="flex-1">
+                      <RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />
+                      {fetchingData ? 'Fetching...' : 'Fetch Data'}
+                    </Button>
+                    <Button variant="destructive" onClick={disconnectTwitch}>
+                      <Unlink className="mr-2 h-4 w-4" />Disconnect
+                    </Button>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    If your credentials are invalid, disconnect and reconnect with new credentials.
+                  </p>
+                </div>
               )}
             </CardContent>
           </Card>
