@@ -295,9 +295,25 @@ export default function WidgetConfig() {
           <Card>
             <CardHeader>
               <CardTitle>Preview</CardTitle>
-              <CardDescription>Live preview of your timer widget</CardDescription>
+              <CardDescription>Live preview at 1080x720 resolution</CardDescription>
             </CardHeader>
-            <CardContent className="bg-black rounded-lg p-8 min-h-[300px] flex items-center justify-center">
+            <CardContent className="bg-black rounded-lg overflow-hidden p-0">
+              <div className="w-full" style={{ aspectRatio: '1080 / 720' }}>
+                <iframe
+                  src={`${window.location.origin}/overlay/${id}`}
+                  className="w-full h-full border-0"
+                  title="Widget Preview"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Controls</CardTitle>
+              <CardDescription>Control your timer</CardDescription>
+            </CardHeader>
+            <CardContent>
               <TimerWidget 
                 config={widget.config} 
                 showControls={true} 
