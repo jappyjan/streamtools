@@ -175,32 +175,39 @@ serve(async (req) => {
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     
-    // Verify the caller's identity from the Authorization header
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      throw new Error('Missing authorization header');
-    }
-    
-    const token = authHeader.replace('Bearer ', '');
-    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
-    const { data: { user }, error: authError } = await supabaseAuth.auth.getUser(token);
-    
-    if (authError || !user) {
-      console.error('Auth error:', authError);
-      throw new Error('Unauthorized: Invalid or expired token');
-    }
-    
-    console.log(`Authenticated user: ${user.id}`);
-    
-    const userId = user.id;
-    
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-    const { data_types } = await req.json();
+    // Parse request body first
+    const { data_types, user_id: bodyUserId } = await req.json();
     
     if (!data_types || !Array.isArray(data_types)) {
       throw new Error('Missing data_types');
     }
+    
+    let userId: string | null = null;
+    
+    // Try to authenticate via Authorization header (dashboard use)
+    const authHeader = req.headers.get('Authorization');
+    if (authHeader) {
+      const token = authHeader.replace('Bearer ', '');
+      const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
+      const { data: { user }, error: authError } = await supabaseAuth.auth.getUser(token);
+      
+      if (!authError && user) {
+        userId = user.id;
+        console.log(`Authenticated user: ${userId}`);
+      }
+    }
+    
+    // Fall back to user_id from body (overlay/public use)
+    if (!userId && bodyUserId) {
+      userId = bodyUserId;
+      console.log(`Using user_id from request body: ${userId}`);
+    }
+    
+    if (!userId) {
+      throw new Error('No user identifier provided. Either authenticate or provide user_id.');
+    }
+    
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     console.log(`Fetching Twitch data for user ${userId}:`, data_types);
 
