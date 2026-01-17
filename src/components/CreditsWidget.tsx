@@ -17,6 +17,7 @@ interface CreditsConfig {
   scrollSpeed: number;
   backgroundColor: string;
   showBackground: boolean;
+  excludedNames?: string[];
 }
 
 interface CreditsWidgetProps {
@@ -70,14 +71,19 @@ export default function CreditsWidget({ config, twitchData = {}, isPreview = fal
   }, [config.scrollSpeed, contentHeight, containerHeight, isPreview]);
 
   const getDataForSection = (section: CreditsSection): string[] => {
+    let names: string[];
+    
     if (section.dataType === 'custom') {
-      return section.customNames || [];
+      names = section.customNames || [];
+    } else {
+      const data = twitchData[section.dataType];
+      if (!data || !Array.isArray(data)) return [];
+      names = data.map((item: any) => item.user_name || item.name || 'Unknown');
     }
     
-    const data = twitchData[section.dataType];
-    if (!data || !Array.isArray(data)) return [];
-    
-    return data.map((item: any) => item.user_name || item.name || 'Unknown');
+    // Filter out excluded names (case-insensitive)
+    const excludedLower = (config.excludedNames || []).map(n => n.toLowerCase().trim());
+    return names.filter(name => !excludedLower.includes(name.toLowerCase().trim()));
   };
 
   const enabledSections = config.sections?.filter(s => s.enabled) || [];

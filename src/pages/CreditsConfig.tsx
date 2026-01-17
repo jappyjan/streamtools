@@ -28,6 +28,7 @@ interface CreditsConfig {
   scrollSpeed: number;
   backgroundColor: string;
   showBackground: boolean;
+  excludedNames: string[];
 }
 
 interface WidgetData {
@@ -111,6 +112,7 @@ export default function CreditsConfig() {
         scrollSpeed: (rawConfig?.scrollSpeed as number) || 50,
         backgroundColor: (rawConfig?.backgroundColor as string) || '#000000',
         showBackground: (rawConfig?.showBackground as boolean) || false,
+        excludedNames: (rawConfig?.excludedNames as string[]) || [],
       };
       setWidget({ ...data, config } as WidgetData);
     } catch (err) {
@@ -349,6 +351,27 @@ export default function CreditsConfig() {
                   </p>
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Exclude Usernames</CardTitle>
+              <CardDescription>Hide specific usernames from all sections (e.g., bots)</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Excluded Names (one per line)</Label>
+                <textarea 
+                  className="w-full min-h-[100px] p-2 rounded-md border border-input bg-background text-sm"
+                  value={(widget.config.excludedNames || []).join('\n')} 
+                  onChange={(e) => handleConfigChange('excludedNames', e.target.value.split('\n').filter(n => n.trim()))} 
+                  placeholder="Enter usernames to exclude, one per line (e.g., Nightbot, StreamElements)"
+                />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                These usernames will be hidden from all Twitch data sections. Matching is case-insensitive.
+              </p>
             </CardContent>
           </Card>
 
