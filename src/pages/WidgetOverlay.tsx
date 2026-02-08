@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import TimerWidget from "@/components/TimerWidget";
 import CreditsWidget from "@/components/CreditsWidget";
 import SceneWidget from "@/components/SceneWidget";
+import ChatWidget from "@/components/ChatWidget";
 
 interface WidgetData {
   type: string;
@@ -50,13 +51,17 @@ export default function WidgetOverlay() {
         return <CreditsWidget config={widget.config} twitchData={twitchData} />;
       case 'scene':
         return <SceneWidget config={widget.config} />;
+      case 'chat':
+        return <ChatWidget config={widget.config} />;
       default:
         return <TimerWidget config={widget.config} />;
     }
   };
 
+  const isFullscreen = widget.type === 'scene' || widget.type === 'chat';
+
   return (
-    <div className={widget.type === 'scene' ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>
+    <div className={isFullscreen ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>
       {renderWidget()}
     </div>
   );

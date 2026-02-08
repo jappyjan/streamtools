@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Timer, Copy, Settings, Trash2, LogOut, Film, Plus, Layers } from "lucide-react";
+import { Timer, Copy, Settings, Trash2, LogOut, Film, Plus, Layers, MessageSquare } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -79,6 +79,27 @@ export default function Dashboard() {
     else { navigate(`/scene/${data.id}`); }
   };
 
+  const createChatWidget = async () => {
+    const { data, error } = await supabase.from("widgets").insert({ 
+      user_id: user?.id, 
+      name: "New Chat", 
+      type: "chat", 
+      config: { 
+        channel: '',
+        theme: 'dark',
+        width: 400,
+        height: 600,
+        showHeader: false,
+        borderRadius: 0,
+        opacity: 100,
+        backgroundColor: '#000000',
+        showBackground: false
+      } 
+    }).select().single();
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
+    else { navigate(`/chat/${data.id}`); }
+  };
+
   const deleteWidget = async (id: string) => {
     const { error } = await supabase.from("widgets").delete().eq("id", id);
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to delete widget" }); }
@@ -124,6 +145,9 @@ export default function Dashboard() {
               <DropdownMenuItem onClick={createSceneWidget}>
                 <Layers className="mr-2 h-4 w-4" />Scene
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={createChatWidget}>
+                <MessageSquare className="mr-2 h-4 w-4" />Chat
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -146,6 +170,9 @@ export default function Dashboard() {
                   <DropdownMenuItem onClick={createSceneWidget}>
                     <Layers className="mr-2 h-4 w-4" />Scene
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={createChatWidget}>
+                    <MessageSquare className="mr-2 h-4 w-4" />Chat
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </CardContent>
@@ -156,14 +183,14 @@ export default function Dashboard() {
               <Card key={widget.id} className="hover:shadow-lg transition-shadow">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    {widget.type === 'credits' ? <Film className="h-5 w-5" /> : widget.type === 'scene' ? <Layers className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
+                    {widget.type === 'credits' ? <Film className="h-5 w-5" /> : widget.type === 'scene' ? <Layers className="h-5 w-5" /> : widget.type === 'chat' ? <MessageSquare className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
                     {widget.name}
                   </CardTitle>
-                  <CardDescription>{widget.type === 'credits' ? 'Credits' : widget.type === 'scene' ? 'Scene' : 'Timer'} • Created {new Date(widget.created_at).toLocaleDateString()}</CardDescription>
+                  <CardDescription>{widget.type === 'credits' ? 'Credits' : widget.type === 'scene' ? 'Scene' : widget.type === 'chat' ? 'Chat' : 'Timer'} • Created {new Date(widget.created_at).toLocaleDateString()}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : `/widget/${widget.id}`)}><Settings className="mr-2 h-4 w-4" />Configure</Button>
+                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : `/widget/${widget.id}`)}><Settings className="mr-2 h-4 w-4" />Configure</Button>
                     <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
                     <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
                   </div>
