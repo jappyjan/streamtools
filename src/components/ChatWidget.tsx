@@ -1,16 +1,40 @@
-import { useEffect, useRef } from "react";
+import TwitchChatRenderer, { type ChatStyleConfig } from "./chat/TwitchChatRenderer";
 
 interface ChatConfig {
   channel: string;
-  theme: 'light' | 'dark';
   width: number;
   height: number;
-  showHeader: boolean;
-  borderRadius: number;
   opacity: number;
   backgroundColor: string;
   showBackground: boolean;
+  style?: ChatStyleConfig;
 }
+
+const defaultStyleConfig: ChatStyleConfig = {
+  fontSize: 16,
+  fontFamily: 'sans',
+  messageColor: '#ffffff',
+  messageBgColor: '#000000',
+  messageBgEnabled: false,
+  messageBgOpacity: 50,
+  messageSpacing: 4,
+  messagePadding: 8,
+  messageBorderRadius: 4,
+  showUsernames: true,
+  usernameStyle: 'inline',
+  usernameBold: true,
+  useUserColors: true,
+  defaultUsernameColor: '#9147ff',
+  showBadges: true,
+  badgeSize: 18,
+  animationStyle: 'fade',
+  animationDuration: 300,
+  maxMessages: 50,
+  scrollDirection: 'bottom-to-top',
+  textShadowEnabled: true,
+  textShadowColor: '#000000',
+  textShadowBlur: 2,
+};
 
 interface ChatWidgetProps {
   config: ChatConfig;
@@ -18,16 +42,11 @@ interface ChatWidgetProps {
 }
 
 export default function ChatWidget({ config, isPreview = false }: ChatWidgetProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const embedUrl = config.channel
-    ? `https://www.twitch.tv/embed/${config.channel}/chat?parent=${window.location.hostname}&darkpopout`
-    : null;
+  const style = { ...defaultStyleConfig, ...(config.style || {}) };
 
   const containerStyle: React.CSSProperties = {
     width: isPreview ? '100%' : `${config.width}px`,
     height: isPreview ? '100%' : `${config.height}px`,
-    borderRadius: `${config.borderRadius}px`,
     overflow: 'hidden',
     opacity: config.opacity / 100,
     backgroundColor: config.showBackground ? config.backgroundColor : 'transparent',
@@ -35,11 +54,7 @@ export default function ChatWidget({ config, isPreview = false }: ChatWidgetProp
 
   if (!config.channel) {
     return (
-      <div
-        ref={containerRef}
-        style={containerStyle}
-        className="flex items-center justify-center"
-      >
+      <div style={containerStyle} className="flex items-center justify-center">
         <p className="text-muted-foreground text-center p-4">
           Enter a Twitch channel name to display chat
         </p>
@@ -48,17 +63,12 @@ export default function ChatWidget({ config, isPreview = false }: ChatWidgetProp
   }
 
   return (
-    <div ref={containerRef} style={containerStyle}>
-      <iframe
-        src={embedUrl || undefined}
-        width="100%"
-        height="100%"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
-        style={{
-          border: 'none',
-          borderRadius: `${config.borderRadius}px`,
-        }}
-        title={`${config.channel} Twitch Chat`}
+    <div style={containerStyle}>
+      <TwitchChatRenderer
+        channel={config.channel}
+        style={style}
+        containerWidth={isPreview ? window.innerWidth : config.width}
+        containerHeight={isPreview ? window.innerHeight : config.height}
       />
     </div>
   );
