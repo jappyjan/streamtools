@@ -10,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, ChevronUp, ChevronDown, Type, Image, Sparkles } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, ChevronUp, ChevronDown, Type, Image, Sparkles, Upload, Loader2 } from "lucide-react";
 import SceneWidget, { SceneConfig as SceneConfigType } from "@/components/SceneWidget";
 import { BackgroundConfig, BackgroundType, ParticleType, GeometricType, WaveType } from "@/components/scene/backgrounds";
 import { AnimatedImageConfig, ImageAnimationType } from "@/components/scene/AnimatedImage";
@@ -53,8 +53,10 @@ export default function SceneConfig() {
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [dragType, setDragType] = useState<'text' | 'image' | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (!user) { navigate("/auth"); return; }
@@ -139,11 +141,50 @@ export default function SceneConfig() {
     handleConfigChange({ images: newImages });
   };
 
-  const deleteImage = (imageId: string) => {
+  const deleteImage = async (imageId: string) => {
     if (!widget) return;
+    const image = widget.config.images.find(img => img.id === imageId);
+    
+    // Delete from storage if it's an uploaded image
+    if (image?.src?.includes('scene-images') && user) {
+      const path = image.src.split('/scene-images/')[1];
+      if (path) {
+        await supabase.storage.from('scene-images').remove([path]);
+      }
+    }
+    
     const newImages = widget.config.images.filter(img => img.id !== imageId);
     handleConfigChange({ images: newImages });
     if (selectedImageId === imageId) setSelectedImageId(null);
+  };
+
+  const handleFileUpload = async (file: File, imageId: string) => {
+    if (!user) return;
+    
+    setUploading(true);
+    try {
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
+      const filePath = `${user.id}/${fileName}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from('scene-images')
+        .upload(filePath, file);
+      
+      if (uploadError) throw uploadError;
+      
+      const { data: { publicUrl } } = supabase.storage
+        .from('scene-images')
+        .getPublicUrl(filePath);
+      
+      updateImage(imageId, { src: publicUrl });
+      toast({ title: "Success", description: "Image uploaded successfully" });
+    } catch (err) {
+      console.error('Upload error:', err);
+      toast({ variant: "destructive", title: "Error", description: "Failed to upload image" });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const moveImageLayer = (imageId: string, direction: 'up' | 'down') => {
@@ -409,10 +450,56 @@ export default function SceneConfig() {
                     {selectedImage && (
                       <div className="border-t pt-4 space-y-4">
                         <h4 className="font-medium">Edit Image</h4>
+                        
+                        {/* File Upload */}
                         <div className="space-y-2">
-                          <Label>Image URL</Label>
+                          <Label>Upload Image</Label>
+                          <div className="flex gap-2">
+                            <input
+                              ref={fileInputRef}
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) handleFileUpload(file, selectedImage.id);
+                              }}
+                            />
+                            <Button 
+                              variant="outline" 
+                              className="flex-1"
+                              onClick={() => fileInputRef.current?.click()}
+                              disabled={uploading}
+                            >
+                              {uploading ? (
+                                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Uploading...</>
+                              ) : (
+                                <><Upload className="mr-2 h-4 w-4" />Choose File</>
+                              )}
+                            </Button>
+                          </div>
+                        </div>
+                        
+                        {/* URL Input */}
+                        <div className="space-y-2">
+                          <Label>Or paste Image URL</Label>
                           <Input value={selectedImage.src} onChange={(e) => updateImage(selectedImage.id, { src: e.target.value })} placeholder="https://example.com/image.png" />
                         </div>
+                        
+                        {/* Image Preview */}
+                        {selectedImage.src && (
+                          <div className="space-y-2">
+                            <Label>Preview</Label>
+                            <div className="border rounded-lg p-2 bg-muted/50">
+                              <img 
+                                src={selectedImage.src} 
+                                alt="Preview" 
+                                className="max-h-32 mx-auto object-contain"
+                                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                              />
+                            </div>
+                          </div>
+                        )}
                         <div className="grid grid-cols-2 gap-4">
                           <div className="space-y-2">
                             <Label>Width: {selectedImage.width}px</Label>
