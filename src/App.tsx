@@ -10,6 +10,7 @@ import Dashboard from "./pages/Dashboard";
 import WidgetConfig from "./pages/WidgetConfig";
 import WidgetOverlay from "./pages/WidgetOverlay";
 import CreditsConfig from "./pages/CreditsConfig";
+import SceneConfig from "./pages/SceneConfig";
 import TwitchCallback from "./pages/TwitchCallback";
 import NotFound from "./pages/NotFound";
 
@@ -29,6 +30,7 @@ const App = () => (
             <Route path="/widget/:id" element={<WidgetConfig />} />
             <Route path="/overlay/:id" element={<WidgetOverlay />} />
             <Route path="/credits/:id" element={<CreditsConfig />} />
+            <Route path="/scene/:id" element={<SceneConfig />} />
             <Route path="/twitch-callback" element={<TwitchCallback />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />

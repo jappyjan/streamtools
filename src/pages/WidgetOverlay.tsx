@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import TimerWidget from "@/components/TimerWidget";
 import CreditsWidget from "@/components/CreditsWidget";
+import SceneWidget from "@/components/SceneWidget";
 
 interface WidgetData {
   type: string;
@@ -43,13 +44,20 @@ export default function WidgetOverlay() {
 
   if (!widget) return null;
 
+  const renderWidget = () => {
+    switch (widget.type) {
+      case 'credits':
+        return <CreditsWidget config={widget.config} twitchData={twitchData} />;
+      case 'scene':
+        return <SceneWidget config={widget.config} />;
+      default:
+        return <TimerWidget config={widget.config} />;
+    }
+  };
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-8">
-      {widget.type === 'credits' ? (
-        <CreditsWidget config={widget.config} twitchData={twitchData} />
-      ) : (
-        <TimerWidget config={widget.config} />
-      )}
+    <div className={widget.type === 'scene' ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>
+      {renderWidget()}
     </div>
   );
 }
