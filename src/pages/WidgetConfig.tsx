@@ -18,6 +18,8 @@ interface WidgetData {
   config: {
     duration: number;
     mode: "countdown" | "countup";
+    countdown_type?: "duration" | "datetime";
+    target_datetime?: string;
     fontSize: number;
     fontColor: string;
     start_timestamp?: string | null;
@@ -164,19 +166,49 @@ export default function WidgetConfig() {
                     <SelectItem value="countdown">Countdown</SelectItem>
                     <SelectItem value="countup">Count Up</SelectItem>
                   </SelectContent>
-                </Select>
+              </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="duration">Duration (seconds)</Label>
-                <Input
-                  id="duration"
-                  type="number"
-                  value={widget.config.duration}
-                  onChange={(e) => handleConfigChange("duration", parseInt(e.target.value))}
-                  min="1"
-                />
-              </div>
+              {widget.config.mode === "countdown" && (
+                <div className="space-y-2">
+                  <Label htmlFor="countdown_type">Countdown Type</Label>
+                  <Select 
+                    value={widget.config.countdown_type || "duration"} 
+                    onValueChange={(v) => handleConfigChange("countdown_type", v)}
+                  >
+                    <SelectTrigger id="countdown_type">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="duration">Fixed Duration</SelectItem>
+                      <SelectItem value="datetime">Target Date/Time</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {widget.config.mode === "countdown" && widget.config.countdown_type === "datetime" ? (
+                <div className="space-y-2">
+                  <Label htmlFor="target_datetime">Target Date & Time</Label>
+                  <Input
+                    id="target_datetime"
+                    type="datetime-local"
+                    value={widget.config.target_datetime || ""}
+                    onChange={(e) => handleConfigChange("target_datetime", e.target.value)}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="duration">Duration (seconds)</Label>
+                  <Input
+                    id="duration"
+                    type="number"
+                    value={widget.config.duration}
+                    onChange={(e) => handleConfigChange("duration", parseInt(e.target.value))}
+                    min="1"
+                  />
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="fontSize">Font Size (px)</Label>
