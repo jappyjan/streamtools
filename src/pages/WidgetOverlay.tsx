@@ -5,6 +5,7 @@ import TimerWidget from "@/components/TimerWidget";
 import CreditsWidget from "@/components/CreditsWidget";
 import SceneWidget from "@/components/SceneWidget";
 import ChatWidget from "@/components/ChatWidget";
+import AlertWidget from "@/components/AlertWidget";
 
 interface WidgetData {
   type: string;
@@ -53,12 +54,14 @@ export default function WidgetOverlay() {
         return <SceneWidget config={widget.config} />;
       case 'chat':
         return <ChatWidget config={widget.config} />;
+      case 'alerts':
+        return <AlertWidget config={widget.config as any} widgetId={id} userId={widget.user_id} />;
       default:
         return <TimerWidget config={widget.config} />;
     }
   };
 
-  const isFullscreen = widget.type === 'scene' || widget.type === 'chat';
+  const isFullscreen = widget.type === 'scene' || widget.type === 'chat' || widget.type === 'alerts';
 
   return (
     <div className={isFullscreen ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>

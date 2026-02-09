@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.twitch-data]
 verify_jwt = false
+
+[functions.twitch-eventsub]
+verify_jwt = false
