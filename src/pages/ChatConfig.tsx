@@ -48,6 +48,7 @@ const defaultStyleConfig: ChatStyleConfig = {
   textShadowEnabled: true,
   textShadowColor: '#000000',
   textShadowBlur: 2,
+  show7TVEmotes: true,
 };
 
 const defaultConfig: ChatConfig = {
