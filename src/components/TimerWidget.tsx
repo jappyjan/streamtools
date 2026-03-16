@@ -97,7 +97,7 @@ export default function TimerWidget({ config, showControls = false, onUpdateStat
 
     calculateTime();
     
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>.Timeout;
     if (config.is_running || isDatetimeMode) {
       interval = setInterval(calculateTime, isDatetimeMode ? 1000 : 100);
     }
