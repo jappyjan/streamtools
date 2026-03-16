@@ -240,12 +240,12 @@ export default function ChatStyleControls({ style, onChange }: ChatStyleControls
         </Collapsible>
       </Card>
 
-      {/* Badges */}
+      {/* Badges & Emotes */}
       <Card>
         <Collapsible>
           <CollapsibleTrigger className="w-full">
             <CardHeader className="flex flex-row items-center justify-between py-3">
-              <CardTitle className="text-base">Badges</CardTitle>
+              <CardTitle className="text-base">Badges & Emotes</CardTitle>
               <ChevronDown className="h-4 w-4" />
             </CardHeader>
           </CollapsibleTrigger>
@@ -271,6 +271,17 @@ export default function ChatStyleControls({ style, onChange }: ChatStyleControls
                   />
                 </div>
               )}
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>7TV Emotes</Label>
+                  <p className="text-xs text-muted-foreground">Show 7TV global and channel emotes</p>
+                </div>
+                <Switch
+                  checked={style.show7TVEmotes}
+                  onCheckedChange={(v) => update('show7TVEmotes', v)}
+                />
+              </div>
             </CardContent>
           </CollapsibleContent>
         </Collapsible>
