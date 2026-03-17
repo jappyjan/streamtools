@@ -4,7 +4,8 @@ import type { AlertEvent, AlertsConfig, AlertTypeConfig } from "./types";
 interface AlertRendererProps {
   alert: AlertEvent;
   config: AlertsConfig;
-  onComplete: () => void;
+  onComplete?: () => void;
+  preview?: boolean;
 }
 
 function formatMessage(template: string, alert: AlertEvent): string {
