@@ -127,6 +127,9 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     mediaWidth: 300,
     mediaHeight: 300,
     messageStyle: defaultMessageStyle(),
+    mediaDelay: 0,
+    soundDelay: 0,
+    messageDelay: 0,
   };
 }
 
