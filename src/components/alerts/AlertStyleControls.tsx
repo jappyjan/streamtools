@@ -306,8 +306,16 @@ function AlertTypeSection({
   );
 }
 
-export default function AlertStyleControls({ config, onChange }: AlertStyleControlsProps) {
+export default function AlertStyleControls({ config, onChange, onActiveTypeChange }: AlertStyleControlsProps) {
   const { user } = useAuth();
+  const [openType, setOpenType] = useState<AlertType | null>(null);
+
+  const handleOpenChange = (type: AlertType, open: boolean) => {
+    const next = open ? type : null;
+    setOpenType(next);
+    onActiveTypeChange?.(next);
+  };
+
   const updateAlertType = (type: AlertType, typeConfig: AlertTypeConfig) =>
     onChange({ ...config, alertTypes: { ...config.alertTypes, [type]: typeConfig } });
 
@@ -322,6 +330,8 @@ export default function AlertStyleControls({ config, onChange }: AlertStyleContr
             typeConfig={config.alertTypes[type]}
             onChange={(c) => updateAlertType(type, c)}
             userId={user?.id || ''}
+            open={openType === type}
+            onOpenChange={(open) => handleOpenChange(type, open)}
           />
         ))}
       </CardContent>
