@@ -179,7 +179,7 @@ function AlertTypeSection({
   const updateMessageStyle = (ms: MessageStyle) => onChange({ ...typeConfig, messageStyle: ms });
 
   return (
-    <Collapsible>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger asChild>
         <Button variant="ghost" className="w-full justify-between px-4 py-3">
           <div className="flex items-center gap-2">
