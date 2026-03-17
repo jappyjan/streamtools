@@ -375,7 +375,7 @@ export default function BotConfig() {
               Re-authorization Required
             </DialogTitle>
             <DialogDescription>
-              Your Twitch connection is missing the <code className="bg-muted px-1 rounded text-xs">user:read:chat</code> and <code className="bg-muted px-1 rounded text-xs">user:write:chat</code> scopes needed for the bot. Please disconnect and reconnect your Twitch account below to grant the required permissions.
+              Your Twitch connection is missing required bot scopes (<code className="bg-muted px-1 rounded text-xs">user:bot</code>, <code className="bg-muted px-1 rounded text-xs">channel:bot</code>). Please disconnect and reconnect your Twitch account below to grant the required permissions.
             </DialogDescription>
           </DialogHeader>
           <TwitchConnectionCard
