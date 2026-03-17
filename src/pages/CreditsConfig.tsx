@@ -57,11 +57,9 @@ export default function CreditsConfig() {
   const { id } = useParams();
   const [widget, setWidget] = useState<WidgetData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [twitchConnection, setTwitchConnection] = useState<TwitchConnection | null>(null);
+  const { twitchUsername, isConnected, loading: twitchLoading } = useTwitchSettings();
   const [twitchData, setTwitchData] = useState<Record<string, any[]>>({});
   const [fetchingData, setFetchingData] = useState(false);
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
