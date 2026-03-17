@@ -116,6 +116,7 @@ function defaultTemplate(type: AlertType): string {
     case 'raid': return '{user} raided with {viewers} viewers!';
     case 'hypeTrainBegin': return 'Hype Train started! Level {level}';
     case 'hypeTrainEnd': return 'Hype Train ended at level {level}!';
+    case 'nthMessage': return 'Welcome {user}! (message #{count})';
   }
 }
 
