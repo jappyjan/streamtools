@@ -274,38 +274,26 @@ export default function CreditsConfig() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Twitch Connection</CardTitle>
-              <CardDescription>{twitchConnection ? `Connected as ${twitchConnection.twitch_username}` : 'Connect your Twitch account to fetch data'}</CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                Twitch Connection
+                {isConnected && <CheckCircle2 className="h-5 w-5 text-green-500" />}
+              </CardTitle>
+              <CardDescription>
+                {isConnected
+                  ? `Connected as ${twitchUsername || "unknown"}`
+                  : "Connect your Twitch account in Settings to fetch data"}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!twitchConnection ? (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="clientId">Twitch Client ID</Label>
-                    <Input id="clientId" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Your Twitch app client ID" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="clientSecret">Twitch Client Secret</Label>
-                    <Input id="clientSecret" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Your Twitch app client secret" />
-                  </div>
-                  <Button onClick={startTwitchOAuth}><ExternalLink className="mr-2 h-4 w-4" />Connect Twitch</Button>
-                  <p className="text-sm text-muted-foreground">Create a Twitch app at <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" className="underline">dev.twitch.tv</a>. Set redirect URL to: {window.location.origin}/twitch-callback</p>
-                </>
+              {!isConnected ? (
+                <Button variant="outline" onClick={() => navigate("/settings")}>
+                  <Settings className="mr-2 h-4 w-4" />Go to Settings
+                </Button>
               ) : (
-                <div className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button onClick={fetchTwitchData} disabled={fetchingData} className="flex-1">
-                      <RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />
-                      {fetchingData ? 'Fetching...' : 'Fetch Data'}
-                    </Button>
-                    <Button variant="destructive" onClick={disconnectTwitch}>
-                      <Unlink className="mr-2 h-4 w-4" />Disconnect
-                    </Button>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    If your credentials are invalid, disconnect and reconnect with new credentials.
-                  </p>
-                </div>
+                <Button onClick={fetchTwitchData} disabled={fetchingData}>
+                  <RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />
+                  {fetchingData ? 'Fetching...' : 'Fetch Data'}
+                </Button>
               )}
             </CardContent>
           </Card>
