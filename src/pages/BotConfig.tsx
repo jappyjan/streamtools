@@ -390,6 +390,9 @@ export default function BotConfig() {
                   <TabsTrigger value="nthMessage" className="gap-1.5">
                     <Hash className="h-3.5 w-3.5" />Nth Msg ({nthMessageTriggers.length})
                   </TabsTrigger>
+                  <TabsTrigger value="ai" className="gap-1.5">
+                    <Brain className="h-3.5 w-3.5" />AI ({aiTriggers.length})
+                  </TabsTrigger>
                 </TabsList>
               </div>
 
