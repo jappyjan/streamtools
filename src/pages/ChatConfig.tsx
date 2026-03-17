@@ -69,10 +69,10 @@ export default function ChatConfigPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const { twitchUsername, isConnected, loading: twitchLoading } = useTwitchSettings();
+  const { twitchUsername, isConnected, loading: twitchLoading, refetch: refetchTwitch } = useTwitchSettings();
   const [name, setName] = useState("New Chat");
   const [config, setConfig] = useState<ChatConfig>(defaultConfig);
-  const [channelOverride, setChannelOverride] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
