@@ -35,6 +35,8 @@ export default function TwitchConnectionCard({ twitchUsername, isConnected, onDi
       "bits:read",
       "moderation:read",
       "channel:read:vips",
+      "user:read:chat",
+      "user:write:chat",
     ].join(" ");
     window.location.href = `https://id.twitch.tv/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
   };
