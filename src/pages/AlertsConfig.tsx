@@ -68,7 +68,8 @@ export default function AlertsConfig() {
     const data = testAlertData[activeType];
     setTestAlert(null);
     setTesting(true);
-    setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 10);
+    // Clear preview briefly so video restarts from beginning
+    setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 500);
   };
 
   const handleTestComplete = useCallback(() => {
@@ -129,7 +130,7 @@ export default function AlertsConfig() {
                 >
                   {testing && testAlert ? (
                     <AlertRenderer alert={testAlert} config={config} onComplete={handleTestComplete} />
-                  ) : previewAlert ? (
+                  ) : !testing && previewAlert ? (
                     <AlertRenderer alert={previewAlert} config={config} preview />
                   ) : null}
                 </div>
