@@ -84,7 +84,24 @@ interface NthMessageTrigger {
   response: string;
   messageNumber: number;
   cooldownPerUser: boolean;
-  firedUsers?: string[]; // track which users already triggered this in current session
+  firedUsers?: string[];
+}
+
+interface AiTrigger {
+  id: string;
+  triggerType: 'ai';
+  enabled: boolean;
+  personality: string;
+  instructions: string;
+  cooldownSeconds: number;
+  historySize: number;
+  lastFiredAt?: number;
+}
+
+interface ChatHistoryEntry {
+  user: string;
+  message: string;
+  timestamp: number;
 }
 
 function matchesTrigger(message: string, trigger: BotTrigger): boolean {
@@ -109,6 +126,104 @@ function buildResponse(template: string, username: string, message: string, coun
     result = result.replace(/\{count\}/g, String(count));
   }
   return result;
+}
+
+async function callAiForResponse(
+  personality: string,
+  instructions: string,
+  chatHistory: ChatHistoryEntry[],
+  latestUser: string,
+  latestMessage: string,
+): Promise<string | null> {
+  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
+  if (!LOVABLE_API_KEY) {
+    console.error('LOVABLE_API_KEY not configured, skipping AI trigger');
+    return null;
+  }
+
+  const historyText = chatHistory
+    .map(e => {
+      const d = new Date(e.timestamp);
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mm = String(d.getUTCMinutes()).padStart(2, '0');
+      return `[${hh}:${mm}] ${e.user}: ${e.message}`;
+    })
+    .join('\n');
+
+  const userPrompt = `Instructions: ${instructions}
+
+Recent chat (last ${chatHistory.length} messages):
+${historyText}
+
+Latest message from "${latestUser}": "${latestMessage}"
+
+Decide: should you respond? Use send_message if yes, do_nothing if not.`;
+
+  try {
+    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'google/gemini-2.5-flash-lite',
+        messages: [
+          { role: 'system', content: personality },
+          { role: 'user', content: userPrompt },
+        ],
+        tools: [
+          {
+            type: 'function',
+            function: {
+              name: 'send_message',
+              description: 'Send a chat message to the Twitch stream',
+              parameters: {
+                type: 'object',
+                properties: {
+                  text: { type: 'string', description: 'The message to send' },
+                },
+                required: ['text'],
+                additionalProperties: false,
+              },
+            },
+          },
+          {
+            type: 'function',
+            function: {
+              name: 'do_nothing',
+              description: 'Stay silent and do not send a message',
+              parameters: {
+                type: 'object',
+                properties: {},
+                additionalProperties: false,
+              },
+            },
+          },
+        ],
+        tool_choice: 'auto',
+      }),
+    });
+
+    if (!response.ok) {
+      console.error('AI gateway error:', response.status, await response.text());
+      return null;
+    }
+
+    const data = await response.json();
+    const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
+    if (!toolCall || toolCall.function?.name !== 'send_message') return null;
+
+    try {
+      const args = JSON.parse(toolCall.function.arguments);
+      return args.text || null;
+    } catch {
+      return null;
+    }
+  } catch (err) {
+    console.error('AI call failed:', err);
+    return null;
+  }
 }
 
 async function sendChatMessage(
@@ -197,10 +312,9 @@ serve(async (req) => {
       // --- stream.online: reset chat counts ---
       if (subType === 'stream.online') {
         console.log('Stream went online, resetting chat counts');
-        // Reset nth message tracking and set session ID
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase.from('widgets').update({
-          config: { ...config, streamSessionId: event.id || crypto.randomUUID(), streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+          config: { ...config, streamSessionId: event.id || crypto.randomUUID(), streamChatCounts: {}, nthMessageTriggers: nthTriggers, recentChatHistory: [] },
         }).eq('id', widgetId);
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
@@ -210,7 +324,7 @@ serve(async (req) => {
         console.log('Stream went offline, clearing session');
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase.from('widgets').update({
-          config: { ...config, streamSessionId: null, streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+          config: { ...config, streamSessionId: null, streamChatCounts: {}, nthMessageTriggers: nthTriggers, recentChatHistory: [] },
         }).eq('id', widgetId);
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
@@ -281,9 +395,41 @@ serve(async (req) => {
           break;
         }
 
+        // --- Maintain rolling chat history for AI triggers ---
+        const maxHistorySize = Math.max(...(config?.aiTriggers || []).map((t: AiTrigger) => t.historySize || 20), 20);
+        let recentChatHistory: ChatHistoryEntry[] = config?.recentChatHistory || [];
+        recentChatHistory.push({ user: username, message: chatMessage, timestamp: Date.now() });
+        if (recentChatHistory.length > maxHistorySize) {
+          recentChatHistory = recentChatHistory.slice(-maxHistorySize);
+        }
+        configUpdated = true;
+
+        // --- Check AI triggers ---
+        const aiTriggers: AiTrigger[] = config?.aiTriggers || [];
+        for (const trigger of aiTriggers) {
+          if (!trigger.enabled || !trigger.personality) continue;
+          const cooldownMs = (trigger.cooldownSeconds || 30) * 1000;
+          if (trigger.lastFiredAt && (now - trigger.lastFiredAt) < cooldownMs) continue;
+
+          const historySlice = recentChatHistory.slice(-(trigger.historySize || 20));
+          const aiResponse = await callAiForResponse(
+            trigger.personality,
+            trigger.instructions || 'Respond naturally when you feel like it.',
+            historySlice,
+            username,
+            chatMessage,
+          );
+
+          if (aiResponse && connRaw) {
+            await sendChatMessage(supabase, widget.user_id, broadcasterId, connRaw.twitch_user_id, connRaw, aiResponse);
+            trigger.lastFiredAt = now;
+            console.log(`AI trigger fired: "${aiResponse}"`);
+          }
+        }
+
         if (configUpdated) {
           await supabase.from('widgets').update({
-            config: { ...config, triggers, streamChatCounts, nthMessageTriggers: nthTriggers },
+            config: { ...config, triggers, streamChatCounts, nthMessageTriggers: nthTriggers, recentChatHistory, aiTriggers },
           }).eq('id', widgetId);
         }
 

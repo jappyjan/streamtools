@@ -16,7 +16,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useTwitchSettings } from "@/hooks/useTwitchSettings";
 import TwitchConnectionCard from "@/components/TwitchConnectionCard";
-import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash, Brain } from "lucide-react";
+import { Slider } from "@/components/ui/slider";
 
 // --- Trigger Types ---
 
@@ -61,7 +62,31 @@ interface NthMessageTrigger {
   cooldownPerUser: boolean;
 }
 
+interface AiTrigger {
+  id: string;
+  triggerType: 'ai';
+  enabled: boolean;
+  personality: string;
+  instructions: string;
+  cooldownSeconds: number;
+  historySize: number;
+  lastFiredAt?: number;
+}
+
 type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
+
+function normalizeAiTrigger(t: any): AiTrigger {
+  return {
+    id: t.id || crypto.randomUUID(),
+    triggerType: 'ai' as const,
+    enabled: t.enabled !== false,
+    personality: t.personality || '',
+    instructions: t.instructions || '',
+    cooldownSeconds: t.cooldownSeconds ?? 30,
+    historySize: t.historySize ?? 20,
+    lastFiredAt: t.lastFiredAt,
+  };
+}
 
 function normalizeTrigger(t: any): BotTrigger {
   if (!t.triggerType || t.triggerType === 'chat') {
@@ -76,17 +101,20 @@ function normalizeTrigger(t: any): BotTrigger {
 interface BotConfigType {
   triggers: BotTrigger[];
   nthMessageTriggers?: NthMessageTrigger[];
+  aiTriggers?: AiTrigger[];
   botActive?: boolean;
   eventsubSubscriptionId?: string | null;
   eventsubSubscriptionIds?: string[];
   webhookSecret?: string | null;
   streamSessionId?: string | null;
   streamChatCounts?: Record<string, number>;
+  recentChatHistory?: { user: string; message: string; timestamp: number }[];
 }
 
 const defaultConfig: BotConfigType = {
   triggers: [],
   nthMessageTriggers: [],
+  aiTriggers: [],
   botActive: false,
 };
 
@@ -127,7 +155,8 @@ export default function BotConfig() {
     const saved = data.config as unknown as BotConfigType;
     const triggers = (saved?.triggers || []).map(normalizeTrigger);
     const nthMessageTriggers = (saved?.nthMessageTriggers || []).map(normalizeTrigger) as NthMessageTrigger[];
-    setConfig({ ...defaultConfig, ...saved, triggers, nthMessageTriggers });
+    const aiTriggers = (saved?.aiTriggers || []).map(normalizeAiTrigger);
+    setConfig({ ...defaultConfig, ...saved, triggers, nthMessageTriggers, aiTriggers });
     setLoading(false);
   };
 
@@ -204,6 +233,21 @@ export default function BotConfig() {
     }));
   };
 
+  const addAiTrigger = () => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: [...(prev.aiTriggers || []), {
+        id: crypto.randomUUID(),
+        triggerType: 'ai' as const,
+        enabled: true,
+        personality: '',
+        instructions: '',
+        cooldownSeconds: 30,
+        historySize: 20,
+      }],
+    }));
+  };
+
   const updateTrigger = (triggerId: string, updates: Partial<BotTrigger>) => {
     setConfig(prev => ({
       ...prev,
@@ -232,10 +276,25 @@ export default function BotConfig() {
     }));
   };
 
+  const updateAiTrigger = (triggerId: string, updates: Partial<AiTrigger>) => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: (prev.aiTriggers || []).map(t => t.id === triggerId ? { ...t, ...updates } : t),
+    }));
+  };
+
+  const deleteAiTrigger = (triggerId: string) => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: (prev.aiTriggers || []).filter(t => t.id !== triggerId),
+    }));
+  };
+
   const chatTriggers = config.triggers.filter((t): t is ChatTrigger => t.triggerType === 'chat');
   const intervalTriggers = config.triggers.filter((t): t is IntervalTrigger => t.triggerType === 'interval');
   const scheduledTriggers = config.triggers.filter((t): t is ScheduledTrigger => t.triggerType === 'scheduled');
   const nthMessageTriggers = config.nthMessageTriggers || [];
+  const aiTriggers = config.aiTriggers || [];
 
   const parseInvokeErrorMessage = async (err: any): Promise<string> => {
     const fallback = err?.message || "Failed to toggle bot";
@@ -295,7 +354,7 @@ export default function BotConfig() {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
 
-  const hasTriggers = config.triggers.length > 0 || nthMessageTriggers.length > 0;
+  const hasTriggers = config.triggers.length > 0 || nthMessageTriggers.length > 0 || aiTriggers.length > 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -330,6 +389,9 @@ export default function BotConfig() {
                   </TabsTrigger>
                   <TabsTrigger value="nthMessage" className="gap-1.5">
                     <Hash className="h-3.5 w-3.5" />Nth Msg ({nthMessageTriggers.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="ai" className="gap-1.5">
+                    <Brain className="h-3.5 w-3.5" />AI ({aiTriggers.length})
                   </TabsTrigger>
                 </TabsList>
               </div>
@@ -607,6 +669,87 @@ export default function BotConfig() {
                   </Card>
                 ))}
               </TabsContent>
+
+              {/* AI Triggers */}
+              <TabsContent value="ai" className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <p className="text-sm text-muted-foreground">AI-powered autonomous chat bot with custom personality</p>
+                  <Button onClick={addAiTrigger} size="sm"><Plus className="mr-2 h-4 w-4" />Add AI Trigger</Button>
+                </div>
+
+                {aiTriggers.length === 0 && (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground mb-4">No AI triggers yet. Create an AI bot that autonomously decides when and what to say in chat.</p>
+                      <Button onClick={addAiTrigger}><Plus className="mr-2 h-4 w-4" />Add AI Trigger</Button>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {aiTriggers.map((trigger) => (
+                  <Card key={trigger.id} className={!trigger.enabled ? 'opacity-60' : ''}>
+                    <CardContent className="pt-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Switch checked={trigger.enabled} onCheckedChange={(checked) => updateAiTrigger(trigger.id, { enabled: checked })} />
+                          <Badge variant={trigger.enabled ? 'default' : 'secondary'}>{trigger.enabled ? 'Active' : 'Disabled'}</Badge>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => deleteAiTrigger(trigger.id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Personality</Label>
+                        <Textarea
+                          placeholder="You are a sarcastic bot that roasts viewers in a friendly way. You love puns and dad jokes."
+                          value={trigger.personality}
+                          onChange={(e) => updateAiTrigger(trigger.id, { personality: e.target.value })}
+                          rows={3}
+                        />
+                        <p className="text-xs text-muted-foreground">Define who the bot is — its tone, character, and vibe</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Instructions</Label>
+                        <Textarea
+                          placeholder="Only respond to about 20% of messages. Never be truly mean or hurtful. Make jokes about the streamer occasionally. If someone asks a genuine question, be helpful."
+                          value={trigger.instructions}
+                          onChange={(e) => updateAiTrigger(trigger.id, { instructions: e.target.value })}
+                          rows={3}
+                        />
+                        <p className="text-xs text-muted-foreground">Tell the AI how to behave — how often to respond, what to avoid, etc.</p>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Cooldown: {trigger.cooldownSeconds}s</Label>
+                          <Slider
+                            value={[trigger.cooldownSeconds]}
+                            onValueChange={([v]) => updateAiTrigger(trigger.id, { cooldownSeconds: v })}
+                            min={5}
+                            max={300}
+                            step={5}
+                          />
+                          <p className="text-xs text-muted-foreground">Minimum seconds between AI responses</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Chat History Size</Label>
+                          <Input
+                            type="number"
+                            min={5}
+                            max={50}
+                            value={trigger.historySize}
+                            onChange={(e) => updateAiTrigger(trigger.id, { historySize: Math.max(5, Math.min(50, parseInt(e.target.value) || 20)) })}
+                          />
+                          <p className="text-xs text-muted-foreground">How many recent messages the AI sees as context</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </TabsContent>
             </Tabs>
           </div>
 
@@ -656,6 +799,7 @@ export default function BotConfig() {
                 <p><strong>Interval triggers</strong> — auto-send messages every X minutes while the bot is active</p>
                 <p><strong>Scheduled triggers</strong> — send messages at specific times on selected days</p>
                 <p><strong>Nth message triggers</strong> — react when a user sends their Nth message in the current stream (e.g. greet first-time chatters)</p>
+                <p><strong>AI triggers</strong> — an AI bot with a custom personality that autonomously decides when to respond and what to say</p>
                 <p className="pt-2">Save your config and start the bot. It runs server-side — no need to keep this page open.</p>
               </CardContent>
             </Card>
