@@ -70,7 +70,9 @@ interface AiTrigger {
   instructions: string;
   cooldownSeconds: number;
   historySize: number;
+  heartbeatMinutes: number;
   lastFiredAt?: number;
+  lastHeartbeatAt?: number;
 }
 
 type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
@@ -84,7 +86,9 @@ function normalizeAiTrigger(t: any): AiTrigger {
     instructions: t.instructions || '',
     cooldownSeconds: t.cooldownSeconds ?? 30,
     historySize: t.historySize ?? 20,
+    heartbeatMinutes: t.heartbeatMinutes ?? 0,
     lastFiredAt: t.lastFiredAt,
+    lastHeartbeatAt: t.lastHeartbeatAt,
   };
 }
 
@@ -244,6 +248,7 @@ export default function BotConfig() {
         instructions: 'Only respond to about 20% of messages. Never be truly mean or hurtful. Make jokes about the streamer occasionally. If someone asks a genuine question, be helpful.',
         cooldownSeconds: 30,
         historySize: 20,
+        heartbeatMinutes: 0,
       }],
     }));
   };
@@ -745,6 +750,25 @@ export default function BotConfig() {
                           />
                           <p className="text-xs text-muted-foreground">How many recent messages the AI sees as context</p>
                         </div>
+                      </div>
+
+                      <div className="space-y-2 pt-2 border-t border-border">
+                        <div className="flex items-center justify-between">
+                          <Label>Heartbeat: {trigger.heartbeatMinutes === 0 ? 'Off' : `${trigger.heartbeatMinutes} min`}</Label>
+                          <Badge variant={trigger.heartbeatMinutes > 0 ? 'default' : 'secondary'}>
+                            {trigger.heartbeatMinutes > 0 ? 'Active' : 'Disabled'}
+                          </Badge>
+                        </div>
+                        <Slider
+                          value={[trigger.heartbeatMinutes]}
+                          onValueChange={([v]) => updateAiTrigger(trigger.id, { heartbeatMinutes: v })}
+                          min={0}
+                          max={60}
+                          step={5}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          When enabled, the AI will periodically try to start conversations even when nobody is chatting. Set to 0 to disable. (5–60 min)
+                        </p>
                       </div>
                     </CardContent>
                   </Card>

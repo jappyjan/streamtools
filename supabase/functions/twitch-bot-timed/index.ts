@@ -125,6 +125,124 @@ function isScheduledDue(trigger: ScheduledTrigger, now: Date): boolean {
   return true;
 }
 
+// --- AI Heartbeat types & helpers ---
+
+interface AiTrigger {
+  id: string;
+  triggerType: 'ai';
+  enabled: boolean;
+  personality: string;
+  instructions: string;
+  cooldownSeconds: number;
+  historySize: number;
+  heartbeatMinutes: number;
+  lastFiredAt?: number;
+  lastHeartbeatAt?: number;
+}
+
+interface ChatHistoryEntry {
+  user: string;
+  message: string;
+  timestamp: number;
+}
+
+interface StreamContext {
+  streamerName: string;
+  streamTitle: string;
+  gameName: string;
+  viewerCount: number;
+  startedAt: string;
+  isLive: boolean;
+}
+
+async function fetchStreamContext(broadcasterId: string, clientId: string, accessToken: string): Promise<StreamContext> {
+  const headers = { Authorization: `Bearer ${accessToken}`, 'Client-Id': clientId };
+  const [channelRes, streamRes] = await Promise.all([
+    fetch(`https://api.twitch.tv/helix/channels?broadcaster_id=${broadcasterId}`, { headers }),
+    fetch(`https://api.twitch.tv/helix/streams?user_id=${broadcasterId}`, { headers }),
+  ]);
+  let streamerName = '', streamTitle = '', gameName = '', viewerCount = 0, startedAt = '', isLive = false;
+  if (channelRes.ok) {
+    const d = await channelRes.json();
+    const ch = d.data?.[0];
+    if (ch) { streamerName = ch.broadcaster_name || ''; streamTitle = ch.title || ''; gameName = ch.game_name || ''; }
+  }
+  if (streamRes.ok) {
+    const d = await streamRes.json();
+    const st = d.data?.[0];
+    if (st) { isLive = true; viewerCount = st.viewer_count || 0; startedAt = st.started_at || ''; if (st.title) streamTitle = st.title; if (st.game_name) gameName = st.game_name; }
+  }
+  return { streamerName, streamTitle, gameName, viewerCount, startedAt, isLive };
+}
+
+async function callAiHeartbeat(personality: string, instructions: string, chatHistory: ChatHistoryEntry[], streamContext?: StreamContext): Promise<string | null> {
+  const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
+  if (!LOVABLE_API_KEY) return null;
+
+  const historyText = chatHistory.length > 0
+    ? chatHistory.map(e => { const d = new Date(e.timestamp); return `[${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}] ${e.user}: ${e.message}`; }).join('\n')
+    : '(No recent messages — chat is quiet)';
+
+  const nowDate = new Date();
+  const dateTimeStr = nowDate.toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+
+  let contextBlock = `Current date/time: ${dateTimeStr}`;
+  if (streamContext) {
+    contextBlock += `\nStreamer: ${streamContext.streamerName}`;
+    if (streamContext.isLive) {
+      contextBlock += `\nStream status: LIVE`;
+      if (streamContext.streamTitle) contextBlock += ` — "${streamContext.streamTitle}"`;
+      if (streamContext.gameName) contextBlock += `\nPlaying: ${streamContext.gameName}`;
+      if (streamContext.viewerCount) contextBlock += `\nViewers: ${streamContext.viewerCount}`;
+      if (streamContext.startedAt) {
+        const uptimeMin = Math.round((nowDate.getTime() - new Date(streamContext.startedAt).getTime()) / 60000);
+        const hours = Math.floor(uptimeMin / 60), mins = uptimeMin % 60;
+        contextBlock += `\nUptime: ${hours > 0 ? `${hours}h ` : ''}${mins}m`;
+      }
+    }
+  }
+
+  const systemPrompt = `${personality}
+
+CRITICAL RULES:
+- This is a HEARTBEAT — you're starting a conversation or keeping the chat alive, not responding to someone.
+- ALWAYS match the language used in recent chat messages. If no messages, use English.
+- Keep it SHORT: 1 sentence max. Be casual and natural.
+- Do NOT overuse emojis (0-1 per message).
+- Be creative — comment on the game, ask a question, make a joke, react to stream events. Don't repeat yourself.
+- If chat has been active recently, you may reference what people were talking about.`;
+
+  const userPrompt = `Instructions from the streamer: ${instructions}
+
+${contextBlock}
+
+Recent chat history:
+${historyText}
+
+This is a heartbeat check. Decide: should you say something to keep the chat alive? Use send_message if yes, do_nothing if chat seems active enough or you have nothing interesting to say.`;
+
+  try {
+    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'google/gemini-3-flash',
+        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
+        tools: [
+          { type: 'function', function: { name: 'send_message', description: 'Send a chat message', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false } } },
+          { type: 'function', function: { name: 'do_nothing', description: 'Stay silent', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
+        ],
+        tool_choice: 'auto',
+      }),
+    });
+    if (!response.ok) { console.error('AI heartbeat error:', response.status); return null; }
+    const data = await response.json();
+    const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
+    if (!toolCall || toolCall.function?.name !== 'send_message') return null;
+    try { return JSON.parse(toolCall.function.arguments).text || null; } catch { return null; }
+  } catch (err) { console.error('AI heartbeat call failed:', err); return null; }
+}
+
 async function sendChatMessage(
   supabase: any,
   userId: string,
@@ -167,6 +285,16 @@ async function sendChatMessage(
   }
   await sendRes.text();
   return true;
+}
+
+async function getDecryptedConnection(connRaw: any, supabase: any, userId: string) {
+  const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
+    decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
+    decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
+  ]);
+  const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
+  const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+  return { clientId, accessToken };
 }
 
 serve(async (req) => {
@@ -241,8 +369,51 @@ serve(async (req) => {
         }
       }
 
+      // --- AI Heartbeat ---
+      const aiTriggers: AiTrigger[] = config.aiTriggers || [];
+      for (const trigger of aiTriggers) {
+        if (!trigger.enabled || !trigger.personality || !trigger.heartbeatMinutes || trigger.heartbeatMinutes < 5) continue;
+
+        const lastHb = trigger.lastHeartbeatAt || 0;
+        const elapsedMin = (now - lastHb) / 1000 / 60;
+        if (elapsedMin < trigger.heartbeatMinutes) continue;
+
+        // Lazy-load connection
+        if (!connRaw) {
+          const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).single();
+          connRaw = data;
+          if (!connRaw) { console.error(`No Twitch connection for user ${widget.user_id}`); break; }
+        }
+
+        // Fetch stream context
+        let streamContext: StreamContext | undefined;
+        try {
+          const { clientId, accessToken } = await getDecryptedConnection(connRaw, supabase, widget.user_id);
+          streamContext = await fetchStreamContext(connRaw.twitch_user_id, clientId, accessToken);
+        } catch (e) { console.error('Failed to fetch stream context for heartbeat:', e); }
+
+        const chatHistory: ChatHistoryEntry[] = config.recentChatHistory || [];
+        const aiResponse = await callAiHeartbeat(
+          trigger.personality,
+          trigger.instructions || 'Keep the chat alive with interesting comments.',
+          chatHistory.slice(-(trigger.historySize || 20)),
+          streamContext,
+        );
+
+        if (aiResponse) {
+          const success = await sendChatMessage(supabase, widget.user_id, connRaw.twitch_user_id, aiResponse, connRaw);
+          if (success) {
+            totalSent++;
+            console.log(`AI heartbeat for widget ${widget.id}: "${aiResponse.substring(0, 50)}..."`);
+          }
+        }
+
+        trigger.lastHeartbeatAt = now;
+        configUpdated = true;
+      }
+
       if (configUpdated) {
-        await supabase.from('widgets').update({ config: { ...config, triggers } }).eq('id', widget.id);
+        await supabase.from('widgets').update({ config: { ...config, triggers, aiTriggers } }).eq('id', widget.id);
       }
     }
 
