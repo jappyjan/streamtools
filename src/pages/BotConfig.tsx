@@ -329,19 +329,30 @@ export default function BotConfig() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Required Scopes</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-muted-foreground space-y-2">
-                <p>Your Twitch app needs these OAuth scopes:</p>
-                <ul className="list-disc list-inside space-y-1">
-                  <li><code className="bg-muted px-1 rounded">user:read:chat</code></li>
-                  <li><code className="bg-muted px-1 rounded">user:write:chat</code></li>
-                </ul>
-                <p className="text-xs mt-2">If the bot fails to start, you may need to re-authorize with these scopes in Settings.</p>
-              </CardContent>
-            </Card>
+          </div>
+        </div>
+      </main>
+
+      <Dialog open={showReauthDialog} onOpenChange={setShowReauthDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5 text-destructive" />
+              Re-authorization Required
+            </DialogTitle>
+            <DialogDescription>
+              Your Twitch connection is missing the <code className="bg-muted px-1 rounded text-xs">user:read:chat</code> and <code className="bg-muted px-1 rounded text-xs">user:write:chat</code> scopes needed for the bot. Please disconnect and reconnect your Twitch account below to grant the required permissions.
+            </DialogDescription>
+          </DialogHeader>
+          <TwitchConnectionCard
+            twitchUsername={twitchSettings.twitchUsername}
+            isConnected={twitchSettings.isConnected}
+            onDisconnected={() => {
+              twitchSettings.refetch();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
           </div>
         </div>
       </main>
