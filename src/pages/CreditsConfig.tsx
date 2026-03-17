@@ -38,10 +38,7 @@ interface WidgetData {
   config: CreditsConfig;
 }
 
-interface TwitchConnection {
-  twitch_username: string;
-  client_id: string;
-}
+// TwitchConnection interface removed — now using useTwitchSettings hook
 
 const defaultSections: CreditsSection[] = [
   { id: '1', title: 'Subscribers', enabled: true, dataType: 'subscribers' },
