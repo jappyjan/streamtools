@@ -43,17 +43,7 @@ export default function AlertsConfig() {
     const { data, error } = await supabase.from("widgets").select("*").eq("id", id).eq("user_id", user?.id).single();
     if (error || !data) { toast({ variant: "destructive", title: "Error", description: "Widget not found" }); navigate("/dashboard"); return; }
     setName(data.name);
-    const defaults = defaultAlertsConfig();
-    const saved = data.config as unknown as AlertsConfigType;
-    if (saved?.alertTypes) {
-      const merged = { ...defaults.alertTypes };
-      for (const type of ALERT_TYPES) {
-        if (saved.alertTypes[type]) {
-          merged[type] = { ...defaults.alertTypes[type], ...saved.alertTypes[type] };
-        }
-      }
-      setConfig({ alertTypes: merged });
-    }
+    setConfig(normalizeAlertsConfig(data.config as unknown as AlertsConfigType));
     setLoading(false);
   };
 
