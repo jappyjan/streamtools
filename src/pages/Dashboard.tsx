@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Timer, Copy, Settings, Trash2, LogOut, Film, Plus, Layers, MessageSquare, Bell } from "lucide-react";
+import { Timer, Copy, Settings as SettingsIcon, Trash2, LogOut, Film, Plus, Layers, MessageSquare, Bell } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
