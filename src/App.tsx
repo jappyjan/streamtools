@@ -37,6 +37,7 @@ const App = () => (
             <Route path="/chat/:id" element={<ChatConfig />} />
             <Route path="/alerts/:id" element={<AlertsConfig />} />
             <Route path="/twitch-callback" element={<TwitchCallback />} />
+            <Route path="/settings" element={<Settings />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

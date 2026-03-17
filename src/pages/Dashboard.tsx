@@ -210,7 +210,7 @@ export default function Dashboard() {
                 </CardHeader>
                 <CardContent>
                   <div className="flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : `/widget/${widget.id}`)}><Settings className="mr-2 h-4 w-4" />Configure</Button>
+                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : `/widget/${widget.id}`)}><SettingsIcon className="mr-2 h-4 w-4" />Configure</Button>
                     <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
                     <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
                   </div>
