@@ -20,8 +20,8 @@ function formatMessage(template: string, alert: AlertEvent): string {
     .replace('{total}', String(alert.total ?? 0));
 }
 
-export default function AlertRenderer({ alert, config, onComplete }: AlertRendererProps) {
-  const [phase, setPhase] = useState<'enter' | 'show' | 'exit' | 'done'>('enter');
+export default function AlertRenderer({ alert, config, onComplete, preview }: AlertRendererProps) {
+  const [phase, setPhase] = useState<'enter' | 'show' | 'exit' | 'done'>(preview ? 'show' : 'enter');
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tc = config.alertTypes[alert.type] as AlertTypeConfig | undefined;
 
@@ -30,17 +30,17 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
   const transition = tc?.transition || 'fade';
   const hasVideo = !!tc?.videoUrl;
   const hasImage = !hasVideo && !!tc?.imageUrl;
-  const playSound = !hasVideo || !tc?.useVideoSound;
+  const playSound = !preview && (!hasVideo || !tc?.useVideoSound);
   const message = tc ? formatMessage(tc.messageTemplate, alert) : '';
   const ms = tc?.messageStyle;
 
   useEffect(() => {
-    if (!tc) { onComplete(); return; }
+    if (preview || !tc) { if (!tc && onComplete) onComplete(); return; }
     const t1 = setTimeout(() => setPhase('show'), 50);
     const t2 = setTimeout(() => setPhase('exit'), duration - 400);
-    const t3 = setTimeout(() => { setPhase('done'); onComplete(); }, duration);
+    const t3 = setTimeout(() => { setPhase('done'); onComplete?.(); }, duration);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
-  }, [duration, onComplete, tc]);
+  }, [duration, onComplete, tc, preview]);
 
   useEffect(() => {
     if (playSound && tc?.soundUrl) {
