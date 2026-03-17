@@ -669,6 +669,87 @@ export default function BotConfig() {
                   </Card>
                 ))}
               </TabsContent>
+
+              {/* AI Triggers */}
+              <TabsContent value="ai" className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <p className="text-sm text-muted-foreground">AI-powered autonomous chat bot with custom personality</p>
+                  <Button onClick={addAiTrigger} size="sm"><Plus className="mr-2 h-4 w-4" />Add AI Trigger</Button>
+                </div>
+
+                {aiTriggers.length === 0 && (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <Brain className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground mb-4">No AI triggers yet. Create an AI bot that autonomously decides when and what to say in chat.</p>
+                      <Button onClick={addAiTrigger}><Plus className="mr-2 h-4 w-4" />Add AI Trigger</Button>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {aiTriggers.map((trigger) => (
+                  <Card key={trigger.id} className={!trigger.enabled ? 'opacity-60' : ''}>
+                    <CardContent className="pt-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Switch checked={trigger.enabled} onCheckedChange={(checked) => updateAiTrigger(trigger.id, { enabled: checked })} />
+                          <Badge variant={trigger.enabled ? 'default' : 'secondary'}>{trigger.enabled ? 'Active' : 'Disabled'}</Badge>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => deleteAiTrigger(trigger.id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Personality</Label>
+                        <Textarea
+                          placeholder="You are a sarcastic bot that roasts viewers in a friendly way. You love puns and dad jokes."
+                          value={trigger.personality}
+                          onChange={(e) => updateAiTrigger(trigger.id, { personality: e.target.value })}
+                          rows={3}
+                        />
+                        <p className="text-xs text-muted-foreground">Define who the bot is — its tone, character, and vibe</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label>Instructions</Label>
+                        <Textarea
+                          placeholder="Only respond to about 20% of messages. Never be truly mean or hurtful. Make jokes about the streamer occasionally. If someone asks a genuine question, be helpful."
+                          value={trigger.instructions}
+                          onChange={(e) => updateAiTrigger(trigger.id, { instructions: e.target.value })}
+                          rows={3}
+                        />
+                        <p className="text-xs text-muted-foreground">Tell the AI how to behave — how often to respond, what to avoid, etc.</p>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Cooldown: {trigger.cooldownSeconds}s</Label>
+                          <Slider
+                            value={[trigger.cooldownSeconds]}
+                            onValueChange={([v]) => updateAiTrigger(trigger.id, { cooldownSeconds: v })}
+                            min={5}
+                            max={300}
+                            step={5}
+                          />
+                          <p className="text-xs text-muted-foreground">Minimum seconds between AI responses</p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Chat History Size</Label>
+                          <Input
+                            type="number"
+                            min={5}
+                            max={50}
+                            value={trigger.historySize}
+                            onChange={(e) => updateAiTrigger(trigger.id, { historySize: Math.max(5, Math.min(50, parseInt(e.target.value) || 20)) })}
+                          />
+                          <p className="text-xs text-muted-foreground">How many recent messages the AI sees as context</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </TabsContent>
             </Tabs>
           </div>
 
