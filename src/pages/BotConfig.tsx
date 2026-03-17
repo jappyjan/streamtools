@@ -796,6 +796,7 @@ export default function BotConfig() {
                     </p>
                     <p>The bot automatically pauses all triggers (chat, timed, AI) when your stream goes offline and resumes when you go live. If triggers aren't firing during testing, make sure your stream is active.</p>
                   </div>
+                )}
               </CardContent>
             </Card>
 
