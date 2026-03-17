@@ -31,6 +31,7 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
   const hasImage = !hasVideo && !!tc?.imageUrl;
   const playSound = !hasVideo || !tc?.useVideoSound;
   const message = tc ? formatMessage(tc.messageTemplate, alert) : '';
+  const ms = tc?.messageStyle;
 
   useEffect(() => {
     if (!tc) { onComplete(); return; }
@@ -58,40 +59,64 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
     ? (phase === 'enter' ? -30 : phase === 'exit' ? 30 : 0)
     : 0;
 
-  const gap = tc.mediaGap ?? 8;
+  const mediaW = tc.mediaWidth || 300;
+  const mediaH = tc.mediaHeight || 300;
+  const textZIndex = ms?.position === 'above' ? 2 : 0;
+
+  const textEl = (
+    <p
+      style={{
+        position: 'absolute',
+        left: `calc(50% + ${ms?.x ?? 0}px)`,
+        top: `calc(50% + ${ms?.y ?? 0}px)`,
+        transform: 'translate(-50%, -50%)',
+        zIndex: textZIndex,
+        fontSize: `${ms?.fontSize ?? 24}px`,
+        fontFamily: ms?.fontFamily === 'inherit' ? undefined : ms?.fontFamily,
+        color: ms?.color ?? '#ffffff',
+        backgroundColor: ms?.backgroundColor ?? 'transparent',
+        borderRadius: `${ms?.borderRadius ?? 0}px`,
+        padding: `${ms?.padding ?? 8}px`,
+        textShadow: ms?.shadow ?? '0 2px 6px rgba(0,0,0,0.8)',
+        textAlign: 'center' as const,
+        fontWeight: 'bold',
+        whiteSpace: 'nowrap' as const,
+        pointerEvents: 'none' as const,
+      }}
+    >
+      {message}
+    </p>
+  );
 
   return (
     <div
-      className="absolute inset-0 flex items-center justify-center p-4"
+      className="absolute inset-0"
       style={{
         opacity,
         transform: `translateY(${ty}px)`,
         transition: transition === 'none' ? 'none' : 'opacity 0.4s ease, transform 0.4s ease',
       }}
     >
-      <div className="flex flex-col items-center" style={{ gap: `${gap}px` }}>
-      {hasVideo && (
-        <video
-          src={tc.videoUrl}
-          autoPlay
-          muted={!tc.useVideoSound}
-          playsInline
-          className="max-w-full max-h-[70%] object-contain"
-        />
-      )}
-      {hasImage && (
-        <img
-          src={tc.imageUrl}
-          alt=""
-          className="max-w-full max-h-[70%] object-contain"
-        />
-      )}
-      <p
-        className="px-4 py-2 text-center text-white font-bold text-lg"
-        style={{ textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}
-      >
-        {message}
-      </p>
+      <div className="relative w-full h-full flex items-center justify-center">
+        {/* Media at z-index 1 */}
+        {hasVideo && (
+          <video
+            src={tc.videoUrl}
+            autoPlay
+            muted={!tc.useVideoSound}
+            playsInline
+            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative' }}
+          />
+        )}
+        {hasImage && (
+          <img
+            src={tc.imageUrl}
+            alt=""
+            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative' }}
+          />
+        )}
+        {/* Text absolutely positioned */}
+        {textEl}
       </div>
     </div>
   );

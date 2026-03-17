@@ -35,6 +35,34 @@ export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
 
 export type Transition = 'none' | 'fade' | 'slide-up' | 'slide-down';
 
+export interface MessageStyle {
+  fontSize: number;        // px, default 24
+  fontFamily: string;      // default 'inherit'
+  color: string;           // default '#ffffff'
+  backgroundColor: string; // default 'transparent'
+  borderRadius: number;    // px, default 0
+  padding: number;         // px, default 8
+  shadow: string;          // CSS text-shadow
+  position: 'above' | 'below'; // z-layer relative to media
+  x: number;               // px offset from center, default 0
+  y: number;               // px offset from center, default 0
+}
+
+export function defaultMessageStyle(): MessageStyle {
+  return {
+    fontSize: 24,
+    fontFamily: 'inherit',
+    color: '#ffffff',
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    padding: 8,
+    shadow: '0 2px 6px rgba(0,0,0,0.8)',
+    position: 'below',
+    x: 0,
+    y: 0,
+  };
+}
+
 export interface AlertTypeConfig {
   enabled: boolean;
   messageTemplate: string;
@@ -44,7 +72,9 @@ export interface AlertTypeConfig {
   soundUrl: string;
   duration: number; // seconds
   transition: Transition;
-  mediaGap: number; // px between media and text, default 8
+  mediaWidth: number;  // px, default 300
+  mediaHeight: number; // px, default 300
+  messageStyle: MessageStyle;
 }
 
 export interface AlertsConfig {
@@ -88,7 +118,9 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     soundUrl: '',
     duration: 5,
     transition: 'fade',
-    mediaGap: 8,
+    mediaWidth: 300,
+    mediaHeight: 300,
+    messageStyle: defaultMessageStyle(),
   };
 }
 
@@ -107,19 +139,41 @@ function safeDuration(d: unknown): number {
   return Math.min(Math.max(n, 1), 30);
 }
 
+function normalizeMessageStyle(saved: Partial<MessageStyle> | null | undefined, legacyGap?: number): MessageStyle {
+  const def = defaultMessageStyle();
+  if (!saved) {
+    if (typeof legacyGap === 'number') return { ...def, y: legacyGap };
+    return def;
+  }
+  return {
+    fontSize: typeof saved.fontSize === 'number' ? saved.fontSize : def.fontSize,
+    fontFamily: saved.fontFamily || def.fontFamily,
+    color: saved.color || def.color,
+    backgroundColor: saved.backgroundColor || def.backgroundColor,
+    borderRadius: typeof saved.borderRadius === 'number' ? saved.borderRadius : def.borderRadius,
+    padding: typeof saved.padding === 'number' ? saved.padding : def.padding,
+    shadow: typeof saved.shadow === 'string' ? saved.shadow : def.shadow,
+    position: saved.position === 'above' || saved.position === 'below' ? saved.position : def.position,
+    x: typeof saved.x === 'number' ? saved.x : def.x,
+    y: typeof saved.y === 'number' ? saved.y : def.y,
+  };
+}
+
 export function normalizeAlertsConfig(saved: Partial<AlertsConfig> | null | undefined): AlertsConfig {
   const defaults = defaultAlertsConfig();
   if (!saved?.alertTypes) return defaults;
   const merged = { ...defaults.alertTypes };
   for (const type of ALERT_TYPES) {
-    const s = saved.alertTypes[type];
+    const s = saved.alertTypes[type] as any;
     if (s) {
       merged[type] = {
         ...defaults.alertTypes[type],
         ...s,
         duration: safeDuration(s.duration),
-        mediaGap: typeof s.mediaGap === 'number' ? s.mediaGap : 8,
+        mediaWidth: typeof s.mediaWidth === 'number' ? s.mediaWidth : 300,
+        mediaHeight: typeof s.mediaHeight === 'number' ? s.mediaHeight : 300,
         transition: s.transition || 'fade',
+        messageStyle: normalizeMessageStyle(s.messageStyle, s.mediaGap),
       };
     }
   }
