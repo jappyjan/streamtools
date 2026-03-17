@@ -1,130 +1,99 @@
+export const ALERT_TYPES = [
+  'follow',
+  'subscription',
+  'resub',
+  'giftSub',
+  'cheer',
+  'raid',
+  'hypeTrainBegin',
+  'hypeTrainEnd',
+] as const;
+
+export type AlertType = (typeof ALERT_TYPES)[number];
+
+export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
+  follow: 'New Follower',
+  subscription: 'Subscription',
+  resub: 'Resub',
+  giftSub: 'Gift Subs',
+  cheer: 'Bits / Cheer',
+  raid: 'Raid',
+  hypeTrainBegin: 'Hype Train Start',
+  hypeTrainEnd: 'Hype Train End',
+};
+
+export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
+  follow: '{user}',
+  subscription: '{user}, {tier}',
+  resub: '{user}, {tier}, {months}, {message}',
+  giftSub: '{user}, {amount}, {tier}',
+  cheer: '{user}, {amount}, {message}',
+  raid: '{user}, {viewers}',
+  hypeTrainBegin: '{level}, {total}',
+  hypeTrainEnd: '{level}, {total}',
+};
+
+export type Transition = 'none' | 'fade' | 'slide-up' | 'slide-down';
+
 export interface AlertTypeConfig {
   enabled: boolean;
   messageTemplate: string;
+  videoUrl: string;
   imageUrl: string;
-  duration: number; // ms
+  useVideoSound: boolean;
   soundUrl: string;
-  entranceAnimation?: string;
-  exitAnimation?: string;
-}
-
-export interface AlertEffectsConfig {
-  confetti: boolean;
-  confettiColors: string[];
-  confettiParticleCount: number;
-  confettiDuration: number;
-  confettiStyle: 'cannon' | 'rain' | 'fireworks';
-  screenShake: boolean;
-  screenShakeIntensity: number;
-  screenShakeDuration: number;
-  glowPulse: boolean;
-  glowColor: string;
-  particleBurst: boolean;
-  particleType: 'stars' | 'hearts' | 'sparkles';
-  particleCount: number;
-}
-
-export interface AlertStyleConfig {
-  fontFamily: string;
-  usernameFontSize: number;
-  messageFontSize: number;
-  primaryColor: string;
-  secondaryColor: string;
-  textShadow: boolean;
-  textGlow: boolean;
-  textGlowColor: string;
-  backgroundColor: string;
-  backgroundOpacity: number;
-  borderRadius: number;
-  width: number;
-  height: number;
-}
-
-export interface AlertAnimationConfig {
-  entrance: 'fade-in' | 'slide-from-top' | 'slide-from-bottom' | 'scale-bounce' | 'flip' | 'zoom-spin';
-  exit: 'fade-out' | 'slide-out' | 'scale-down';
-  animationDuration: number;
-  position: 'top-center' | 'center' | 'bottom-center';
+  duration: number; // seconds
+  transition: Transition;
 }
 
 export interface AlertsConfig {
-  alertTypes: {
-    follow: AlertTypeConfig;
-    subscription: AlertTypeConfig;
-    giftSub: AlertTypeConfig;
-    cheer: AlertTypeConfig;
-    raid: AlertTypeConfig;
-  };
-  style: AlertStyleConfig;
-  animation: AlertAnimationConfig;
-  effects: AlertEffectsConfig;
+  alertTypes: Record<AlertType, AlertTypeConfig>;
 }
 
 export interface AlertEvent {
   id: string;
-  type: 'follow' | 'subscription' | 'giftSub' | 'cheer' | 'raid';
+  type: AlertType;
   username: string;
   message?: string;
   amount?: number;
   tier?: string;
   viewers?: number;
+  months?: number;
+  level?: number;
+  total?: number;
   timestamp: number;
 }
 
-export const defaultAlertTypeConfig = (type: string): AlertTypeConfig => ({
-  enabled: true,
-  messageTemplate: type === 'follow' ? '{user} just followed!' 
-    : type === 'subscription' ? '{user} subscribed!' 
-    : type === 'giftSub' ? '{user} gifted {amount} subs!'
-    : type === 'cheer' ? '{user} cheered {amount} bits!'
-    : '{user} raided with {viewers} viewers!',
-  imageUrl: '',
-  duration: 5000,
-  soundUrl: '',
-});
+function defaultTemplate(type: AlertType): string {
+  switch (type) {
+    case 'follow': return '{user} just followed!';
+    case 'subscription': return '{user} subscribed!';
+    case 'resub': return '{user} resubscribed for {months} months!';
+    case 'giftSub': return '{user} gifted {amount} subs!';
+    case 'cheer': return '{user} cheered {amount} bits!';
+    case 'raid': return '{user} raided with {viewers} viewers!';
+    case 'hypeTrainBegin': return 'Hype Train started! Level {level}';
+    case 'hypeTrainEnd': return 'Hype Train ended at level {level}!';
+  }
+}
 
-export const defaultAlertsConfig: AlertsConfig = {
-  alertTypes: {
-    follow: defaultAlertTypeConfig('follow'),
-    subscription: defaultAlertTypeConfig('subscription'),
-    giftSub: defaultAlertTypeConfig('giftSub'),
-    cheer: defaultAlertTypeConfig('cheer'),
-    raid: defaultAlertTypeConfig('raid'),
-  },
-  style: {
-    fontFamily: 'sans',
-    usernameFontSize: 32,
-    messageFontSize: 24,
-    primaryColor: '#ffffff',
-    secondaryColor: '#a855f7',
-    textShadow: true,
-    textGlow: false,
-    textGlowColor: '#a855f7',
-    backgroundColor: '#000000',
-    backgroundOpacity: 80,
-    borderRadius: 12,
-    width: 500,
-    height: 300,
-  },
-  animation: {
-    entrance: 'scale-bounce',
-    exit: 'fade-out',
-    animationDuration: 500,
-    position: 'center',
-  },
-  effects: {
-    confetti: true,
-    confettiColors: ['#a855f7', '#ec4899', '#3b82f6', '#22c55e', '#eab308', '#ef4444'],
-    confettiParticleCount: 100,
-    confettiDuration: 3000,
-    confettiStyle: 'cannon',
-    screenShake: false,
-    screenShakeIntensity: 5,
-    screenShakeDuration: 500,
-    glowPulse: true,
-    glowColor: '#a855f7',
-    particleBurst: false,
-    particleType: 'sparkles',
-    particleCount: 30,
-  },
-};
+export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
+  return {
+    enabled: true,
+    messageTemplate: defaultTemplate(type),
+    videoUrl: '',
+    imageUrl: '',
+    useVideoSound: true,
+    soundUrl: '',
+    duration: 5,
+    transition: 'fade',
+  };
+}
+
+export function defaultAlertsConfig(): AlertsConfig {
+  const alertTypes = {} as Record<AlertType, AlertTypeConfig>;
+  for (const type of ALERT_TYPES) {
+    alertTypes[type] = defaultAlertTypeConfig(type);
+  }
+  return { alertTypes };
+}

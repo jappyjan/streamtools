@@ -1,134 +1,124 @@
 
 
-## Alerts Widget Full Refactor
+# Stream Alerts Widget
 
-### What changes
+## Overview
 
-**Delete** all existing alert component files:
-- `src/components/alerts/types.ts`
-- `src/components/alerts/AlertRenderer.tsx`
-- `src/components/alerts/AlertStyleControls.tsx`
-- `src/components/alerts/ConfettiEffect.tsx`
-- `src/components/alerts/ParticleEffect.tsx`
-- `src/components/alerts/alert-animations.css`
+A new "Alerts" widget type that displays animated notifications when Twitch events occur (follows, subscriptions, cheers/bits, raids, gift subs). Each alert type has fully configurable visuals, animations, sounds, and effects like confetti, particles, and screen shake.
 
-**Rewrite** from scratch:
-- `src/components/alerts/types.ts`
-- `src/components/alerts/AlertRenderer.tsx`
-- `src/components/alerts/AlertStyleControls.tsx`
-- `src/components/AlertWidget.tsx`
-- `src/pages/AlertsConfig.tsx`
+## How It Works
 
-**Create** new storage bucket for alert media:
-- `alert-media` bucket (public, like `scene-images`)
+### Receiving Twitch Events
 
-**Update** the EventSub function to subscribe to more event types.
+Twitch provides **EventSub via WebSocket** -- the overlay connects directly to `wss://eventsub.wss.twitch.tv/ws` from the browser. When connected, Twitch sends a welcome message with a session ID. The overlay then subscribes to event types (follow, subscribe, cheer, raid) through the Twitch API.
 
----
+Since the overlay is a public URL (no logged-in user), we need a **backend function** to:
+1. Look up the widget's `user_id`
+2. Decrypt their stored Twitch credentials
+3. Return a fresh access token + client ID to the overlay
+4. Create EventSub subscriptions on behalf of the user
 
-### Alert types (from Twitch EventSub docs)
+### New Edge Function: `twitch-eventsub`
 
-| Alert Type | EventSub Type | Key Data |
+This function will:
+- Accept a widget ID and WebSocket session ID
+- Look up the widget owner's Twitch connection (reusing the existing encryption/decryption pattern from `twitch-data`)
+- Auto-refresh the token if expiring
+- Create EventSub subscriptions for the configured alert types using the Twitch Helix API
+- Return the broadcaster info needed for the overlay
+
+### Alert Types Supported
+
+| Alert Type | Twitch EventSub | Data Shown |
 |---|---|---|
-| Follow | `channel.follow` v2 | username |
-| Subscribe | `channel.subscribe` v1 | username, tier |
-| Resub | `channel.subscription.message` v1 | username, tier, months, message |
-| Gift Sub | `channel.subscription.gift` v1 | username, total, tier |
-| Cheer (Bits) | `channel.cheer` v1 | username, bits, message |
-| Raid | `channel.raid` v1 | username, viewers |
-| Hype Train Begin | `channel.hype_train.begin` v1 | level, total |
-| Hype Train End | `channel.hype_train.end` v1 | level, total |
+| New Follower | `channel.follow` | Username |
+| Subscription | `channel.subscribe` | Username, tier (1/2/3) |
+| Gift Subs | `channel.subscription.gift` | Gifter, amount, tier |
+| Bits/Cheer | `channel.cheer` | Username, bits amount, message |
+| Raid | `channel.raid` | Raider name, viewer count |
 
-Additional scopes needed: `channel:read:hype_train` for hype train events (add to OAuth scopes).
+## Configurable Options
 
----
+### Per Alert Type
+- Enable/disable each alert type individually
+- Custom message template (e.g., "{user} just followed!")
+- Custom alert image (upload via existing scene-images bucket)
+- Alert duration (how long it stays on screen)
+- Custom sound URL (optional)
 
-### New data model (simplified)
+### Visual Style (Global)
+- Font family (sans/serif/mono/custom)
+- Font size for username and message
+- Text colors (primary, secondary)
+- Text shadow and glow effects
+- Background color, opacity, border radius
+- Alert box width/height
 
-Per alert type config:
-```typescript
-interface AlertTypeConfig {
-  enabled: boolean;
-  messageTemplate: string;
-  // Media (mutually exclusive: video OR image, not both)
-  videoUrl: string;      // uploaded video URL
-  imageUrl: string;      // uploaded image/gif URL
-  useVideoSound: boolean; // default true when video set
-  soundUrl: string;       // uploaded sound URL (disabled when useVideoSound is on)
-  duration: number;       // seconds, default = media length or 5s
-  transition: 'none' | 'fade' | 'slide-up' | 'slide-down';
-}
+### Animations (Global with per-type overrides)
+- **Entrance**: fade-in, slide-from-top, slide-from-bottom, scale-bounce, flip, zoom-spin
+- **Exit**: fade-out, slide-out, scale-down
+- **Animation duration** (100ms - 2000ms)
+- **Alert position** on screen (top-center, center, bottom-center, or custom)
+
+### Effects
+- **Confetti**: Toggle on/off, customize colors, particle count, duration, style (cannon, rain, fireworks)
+- **Screen shake**: Toggle, intensity, duration
+- **Glow/pulse**: Pulsing border glow effect around the alert box
+- **Particle burst**: Stars/hearts/sparkles radiating from alert
+
+## New Files
+
+### Components
+- `src/components/AlertWidget.tsx` -- Main alert overlay widget; manages the EventSub WebSocket connection, alert queue, and renders alerts one at a time
+- `src/components/alerts/AlertRenderer.tsx` -- Renders a single alert with entrance/exit animations based on config
+- `src/components/alerts/ConfettiEffect.tsx` -- Canvas-based confetti particle system (no external dependencies)
+- `src/components/alerts/ParticleEffect.tsx` -- Canvas-based particle burst effect (stars, hearts, sparkles)
+- `src/components/alerts/AlertStyleControls.tsx` -- Configuration UI with collapsible panels for each setting group
+
+### Pages
+- `src/pages/AlertsConfig.tsx` -- Configuration page (following pattern of ChatConfig/SceneConfig) with live preview, test alert button, and all style controls
+
+### Edge Function
+- `supabase/functions/twitch-eventsub/index.ts` -- Creates EventSub subscriptions and returns auth credentials for WebSocket connection
+
+## Modified Files
+
+- `src/App.tsx` -- Add `/alerts/:id` route
+- `src/pages/Dashboard.tsx` -- Add "Alerts" to the New Widget dropdown with a `Bell` icon, handle navigation to `/alerts/:id`
+- `src/pages/WidgetOverlay.tsx` -- Import and render `AlertWidget` for type `'alerts'`, set fullscreen mode
+
+## Technical Details
+
+### EventSub WebSocket Flow (in AlertWidget)
+
+```text
+1. Overlay loads -> fetches widget config from DB
+2. Overlay connects to wss://eventsub.wss.twitch.tv/ws
+3. Receives welcome message with session_id
+4. Calls twitch-eventsub edge function with widget_id + session_id
+5. Edge function creates EventSub subscriptions via Twitch API
+6. Twitch sends events through the WebSocket
+7. Overlay parses events and queues alerts
+8. Alerts display one at a time with configured animations
 ```
 
-Global config is gone -- no more style cards, effects cards, confetti, particles, screen shake, glow. Each alert type just has its media + duration + transition.
+### Confetti Implementation
 
----
+Pure canvas-based particle system -- no external libraries. Creates particles with randomized:
+- Position, velocity, rotation
+- Colors (configurable palette or random rainbow)
+- Gravity and air resistance for realistic falling
+- Multiple styles: classic rectangles, circles, stars
 
-### Config page (`AlertsConfig.tsx`)
+### Alert Queue
 
-Left panel: collapsible sections per alert type, each containing:
-- Enable/disable toggle
-- Message template input with variable hints
-- **Video upload** (file input accepting video/mp4,video/webm)
-- **Image/GIF upload** (file input accepting image/*) -- disabled when video is set
-- "Use video sound" checkbox (shown only when video is set, default on)
-- **Sound upload** (file input accepting audio/*) -- disabled when useVideoSound is on
-- Duration slider (1-30s, default 5s)
-- Transition select (none/fade/slide-up/slide-down)
+Alerts are queued and displayed one at a time. Each alert shows for its configured duration, then exits with the exit animation before the next one appears. If alerts stack up, they play sequentially.
 
-Right panel: preview area with test buttons per alert type.
+### Test Alert Button
 
-File uploads use the `alert-media` storage bucket following the same pattern as scene-images (`userId/uuid.ext`).
+The config page includes a "Test Alert" button for each type that simulates a fake event so users can preview their styling without needing a live Twitch event.
 
----
+### Twitch OAuth Scopes
 
-### Renderer (`AlertRenderer.tsx`)
-
-Simplified renderer:
-- Shows video OR image (full container)
-- Plays sound (if not using video sound)
-- Shows message overlay text at bottom
-- CSS transitions for enter/exit (simple opacity/transform, no complex keyframes)
-- Calls `onComplete` after duration
-
----
-
-### Overlay widget (`AlertWidget.tsx`)
-
-Keep the same WebSocket-based EventSub approach. Update the event mapping to handle the new alert types (resub, hype train). Queue logic stays the same.
-
----
-
-### EventSub function update
-
-Add new subscription types to `twitch-eventsub/index.ts`:
-- `channel.subscription.message` v1 (resub with message)
-- `channel.hype_train.begin` v1
-- `channel.hype_train.end` v1
-
-Add `channel:read:hype_train` to OAuth scopes in `TwitchConnectionCard.tsx`.
-
----
-
-### Database migration
-
-Create `alert-media` storage bucket with public access and RLS policies for authenticated uploads.
-
----
-
-### Files changed summary
-
-| File | Action |
-|---|---|
-| `src/components/alerts/types.ts` | Rewrite |
-| `src/components/alerts/AlertRenderer.tsx` | Rewrite |
-| `src/components/alerts/AlertStyleControls.tsx` | Rewrite |
-| `src/components/alerts/ConfettiEffect.tsx` | Delete |
-| `src/components/alerts/ParticleEffect.tsx` | Delete |
-| `src/components/alerts/alert-animations.css` | Delete |
-| `src/components/AlertWidget.tsx` | Rewrite |
-| `src/pages/AlertsConfig.tsx` | Rewrite |
-| `supabase/functions/twitch-eventsub/index.ts` | Update (add event types) |
-| `src/components/TwitchConnectionCard.tsx` | Add hype train scope |
-| Migration | Create `alert-media` bucket + RLS |
+EventSub for these events requires specific scopes. The existing OAuth flow may need the user to re-authenticate with additional scopes if they weren't originally granted. The `channel.follow` subscription requires `moderator:read:followers`. Subscriptions need `channel:read:subscriptions`. Bits need `bits:read`. The config page will show which scopes are needed and prompt reconnection if necessary.
 

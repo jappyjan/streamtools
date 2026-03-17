@@ -58,9 +58,12 @@ async function refreshTokenIfNeeded(supabase: any, userId: string, connection: a
 const EVENT_TYPES = [
   { type: 'channel.follow', version: '2', condition: (id: string) => ({ broadcaster_user_id: id, moderator_user_id: id }) },
   { type: 'channel.subscribe', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.subscription.message', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
   { type: 'channel.subscription.gift', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
   { type: 'channel.cheer', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
   { type: 'channel.raid', version: '1', condition: (id: string) => ({ to_broadcaster_user_id: id }) },
+  { type: 'channel.hype_train.begin', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.hype_train.end', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
 ];
 
 serve(async (req) => {
