@@ -18,6 +18,7 @@ import { ALERT_TYPES, ALERT_TYPE_LABELS, ALERT_TYPE_VARIABLES, defaultMessageSty
 interface AlertStyleControlsProps {
   config: AlertsConfig;
   onChange: (config: AlertsConfig) => void;
+  onActiveTypeChange?: (type: AlertType | null) => void;
 }
 
 function MessageStyleSection({
