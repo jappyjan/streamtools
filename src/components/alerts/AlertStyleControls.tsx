@@ -208,8 +208,8 @@ function AlertTypeSection({
           <Label className="flex items-center gap-1"><Video className="h-3 w-3" /> Video</Label>
           {typeConfig.videoUrl ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.videoUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, videoUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.videoName || typeConfig.videoUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, videoUrl: '', videoName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
