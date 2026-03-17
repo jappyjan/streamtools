@@ -73,7 +73,6 @@ export default function CreditsConfig() {
       return;
     }
     fetchWidget();
-    fetchTwitchConnection();
   }, [id, user, authLoading]);
 
   const fetchWidget = async () => {
