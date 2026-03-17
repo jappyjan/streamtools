@@ -22,6 +22,8 @@ function formatMessage(template: string, alert: AlertEvent): string {
 
 export default function AlertRenderer({ alert, config, onComplete, preview }: AlertRendererProps) {
   const [phase, setPhase] = useState<'enter' | 'show' | 'exit' | 'done'>(preview ? 'show' : 'enter');
+  const [mediaVisible, setMediaVisible] = useState(preview ? true : false);
+  const [textVisible, setTextVisible] = useState(preview ? true : false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tc = config.alertTypes[alert.type] as AlertTypeConfig | undefined;
 
@@ -34,6 +36,11 @@ export default function AlertRenderer({ alert, config, onComplete, preview }: Al
   const message = tc ? formatMessage(tc.messageTemplate, alert) : '';
   const ms = tc?.messageStyle;
 
+  const mediaDelay = tc?.mediaDelay ?? 0;
+  const soundDelay = tc?.soundDelay ?? 0;
+  const messageDelay = tc?.messageDelay ?? 0;
+
+  // Phase transitions
   useEffect(() => {
     if (preview || !tc) { if (!tc && onComplete) onComplete(); return; }
     const t1 = setTimeout(() => setPhase('show'), 50);
@@ -42,14 +49,28 @@ export default function AlertRenderer({ alert, config, onComplete, preview }: Al
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [duration, onComplete, tc, preview]);
 
+  // Element delays
+  useEffect(() => {
+    if (preview || !tc) return;
+    const t1 = setTimeout(() => setMediaVisible(true), mediaDelay);
+    const t2 = setTimeout(() => setTextVisible(true), messageDelay);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [preview, tc, mediaDelay, messageDelay]);
+
+  // Sound with delay
   useEffect(() => {
     if (playSound && tc?.soundUrl) {
-      const audio = new Audio(tc.soundUrl);
-      audioRef.current = audio;
-      audio.play().catch(() => {});
-      return () => { audio.pause(); audio.currentTime = 0; };
+      const t = setTimeout(() => {
+        const audio = new Audio(tc.soundUrl);
+        audioRef.current = audio;
+        audio.play().catch(() => {});
+      }, soundDelay);
+      return () => {
+        clearTimeout(t);
+        if (audioRef.current) { audioRef.current.pause(); audioRef.current.currentTime = 0; }
+      };
     }
-  }, [playSound, tc?.soundUrl]);
+  }, [playSound, tc?.soundUrl, soundDelay]);
 
   if (!tc || phase === 'done') return null;
 
@@ -83,11 +104,18 @@ export default function AlertRenderer({ alert, config, onComplete, preview }: Al
         fontWeight: 'bold',
         whiteSpace: 'nowrap' as const,
         pointerEvents: 'none' as const,
+        opacity: textVisible ? 1 : 0,
+        transition: 'opacity 0.4s ease',
       }}
     >
       {message}
     </p>
   );
+
+  const mediaStyle = {
+    opacity: mediaVisible ? 1 : 0,
+    transition: 'opacity 0.4s ease',
+  };
 
   return (
     <div
@@ -99,24 +127,22 @@ export default function AlertRenderer({ alert, config, onComplete, preview }: Al
       }}
     >
       <div className="relative w-full h-full flex items-center justify-center">
-        {/* Media at z-index 1 */}
         {hasVideo && (
           <video
             src={tc.videoUrl}
             autoPlay
             muted={!tc.useVideoSound}
             playsInline
-            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative' }}
+            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative', ...mediaStyle }}
           />
         )}
         {hasImage && (
           <img
             src={tc.imageUrl}
             alt=""
-            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative' }}
+            style={{ width: mediaW, height: mediaH, objectFit: 'contain', zIndex: 1, position: 'relative', ...mediaStyle }}
           />
         )}
-        {/* Text absolutely positioned */}
         {textEl}
       </div>
     </div>

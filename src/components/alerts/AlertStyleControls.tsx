@@ -300,6 +300,20 @@ function AlertTypeSection({
           </Select>
         </div>
 
+        {/* Element Delays */}
+        <div className="space-y-1">
+          <Label>Media Delay: {((typeConfig.mediaDelay ?? 0) / 1000).toFixed(1)}s</Label>
+          <Slider value={[typeConfig.mediaDelay ?? 0]} onValueChange={([v]) => onChange({ ...typeConfig, mediaDelay: v })} min={0} max={5000} step={100} />
+        </div>
+        <div className="space-y-1">
+          <Label>Sound Delay: {((typeConfig.soundDelay ?? 0) / 1000).toFixed(1)}s</Label>
+          <Slider value={[typeConfig.soundDelay ?? 0]} onValueChange={([v]) => onChange({ ...typeConfig, soundDelay: v })} min={0} max={5000} step={100} />
+        </div>
+        <div className="space-y-1">
+          <Label>Message Delay: {((typeConfig.messageDelay ?? 0) / 1000).toFixed(1)}s</Label>
+          <Slider value={[typeConfig.messageDelay ?? 0]} onValueChange={([v]) => onChange({ ...typeConfig, messageDelay: v })} min={0} max={5000} step={100} />
+        </div>
+
         {/* Message Style */}
         <MessageStyleSection
           style={typeConfig.messageStyle ?? defaultMessageStyle()}

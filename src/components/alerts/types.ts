@@ -183,6 +183,9 @@ export function normalizeAlertsConfig(saved: Partial<AlertsConfig> | null | unde
         mediaHeight: typeof s.mediaHeight === 'number' ? s.mediaHeight : 300,
         transition: s.transition || 'fade',
         messageStyle: normalizeMessageStyle(s.messageStyle, s.mediaGap),
+        mediaDelay: typeof s.mediaDelay === 'number' ? s.mediaDelay : 0,
+        soundDelay: typeof s.soundDelay === 'number' ? s.soundDelay : 0,
+        messageDelay: typeof s.messageDelay === 'number' ? s.messageDelay : 0,
       };
     }
   }
