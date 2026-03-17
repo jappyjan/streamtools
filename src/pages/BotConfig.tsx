@@ -70,7 +70,9 @@ interface AiTrigger {
   instructions: string;
   cooldownSeconds: number;
   historySize: number;
+  heartbeatMinutes: number;
   lastFiredAt?: number;
+  lastHeartbeatAt?: number;
 }
 
 type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
