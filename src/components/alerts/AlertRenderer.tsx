@@ -43,20 +43,15 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tc = config.alertTypes[alert.type] as AlertTypeConfig | undefined;
 
-  if (!tc) {
-    onComplete();
-    return null;
-  }
-
-  const duration = tc.duration * 1000;
-  const transition = tc.transition || 'fade';
-  const hasVideo = !!tc.videoUrl;
-  const hasImage = !hasVideo && !!tc.imageUrl;
-  const playSound = !hasVideo || !tc.useVideoSound;
-  const message = formatMessage(tc.messageTemplate, alert);
+  const duration = (tc?.duration ?? 5) * 1000;
+  const transition = tc?.transition || 'fade';
+  const hasVideo = !!tc?.videoUrl;
+  const hasImage = !hasVideo && !!tc?.imageUrl;
+  const playSound = !hasVideo || !tc?.useVideoSound;
+  const message = tc ? formatMessage(tc.messageTemplate, alert) : '';
 
   useEffect(() => {
-    // Enter → show after a frame
+    if (!tc) { onComplete(); return; }
     const enterTimer = requestAnimationFrame(() => setPhase('show'));
     const exitTimer = setTimeout(() => setPhase('exit'), duration - 400);
     const doneTimer = setTimeout(() => {
@@ -68,19 +63,18 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
     };
-  }, [duration, onComplete]);
+  }, [duration, onComplete, tc]);
 
-  // Play sound
   useEffect(() => {
-    if (playSound && tc.soundUrl) {
+    if (playSound && tc?.soundUrl) {
       const audio = new Audio(tc.soundUrl);
       audioRef.current = audio;
       audio.play().catch(() => {});
       return () => { audio.pause(); audio.currentTime = 0; };
     }
-  }, [playSound, tc.soundUrl]);
+  }, [playSound, tc?.soundUrl]);
 
-  if (phase === 'done') return null;
+  if (!tc || phase === 'done') return null;
 
   const style: React.CSSProperties =
     phase === 'enter' ? transitionEnter[transition]
@@ -89,25 +83,12 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
 
   return (
     <div className="fixed inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
-      <div
-        className="flex flex-col items-center max-w-[90vw]"
-        style={style}
-      >
+      <div className="flex flex-col items-center max-w-[90vw]" style={style}>
         {hasVideo && (
-          <video
-            src={tc.videoUrl}
-            autoPlay
-            muted={!tc.useVideoSound}
-            playsInline
-            className="max-h-[60vh] max-w-full rounded-lg"
-          />
+          <video src={tc.videoUrl} autoPlay muted={!tc.useVideoSound} playsInline className="max-h-[60vh] max-w-full rounded-lg" />
         )}
         {hasImage && (
-          <img
-            src={tc.imageUrl}
-            alt="Alert"
-            className="max-h-[60vh] max-w-full rounded-lg object-contain"
-          />
+          <img src={tc.imageUrl} alt="Alert" className="max-h-[60vh] max-w-full rounded-lg object-contain" />
         )}
         <div
           className="mt-3 px-6 py-3 rounded-lg text-center"

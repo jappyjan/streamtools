@@ -35,6 +35,7 @@ export default function TwitchConnectionCard({ twitchUsername, isConnected, onDi
       "bits:read",
       "moderation:read",
       "channel:read:vips",
+      "channel:read:hype_train",
       "user:read:chat",
       "user:write:chat",
       "user:bot",
