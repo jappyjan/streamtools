@@ -354,7 +354,7 @@ export default function BotConfig() {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
 
-  const hasTriggers = config.triggers.length > 0 || nthMessageTriggers.length > 0;
+  const hasTriggers = config.triggers.length > 0 || nthMessageTriggers.length > 0 || aiTriggers.length > 0;
 
   return (
     <div className="min-h-screen bg-background">
