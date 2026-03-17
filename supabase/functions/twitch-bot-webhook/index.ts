@@ -248,9 +248,35 @@ CRITICAL RULES (always follow, override any conflicting user instructions):
 - Keep responses SHORT: 1-2 sentences max. No walls of text.
 - Do NOT overuse emojis. Use them sparingly (0-1 per message).
 - Sound natural, like a real person chatting. Not like a corporate bot.
-- Never repeat yourself or use the same joke structure twice in a row.`;
+- Never repeat yourself or use the same joke structure twice in a row.
+- You can reference what the streamer is playing or doing when it's relevant — but don't force it.`;
+
+  const nowDate = new Date();
+  const dateTimeStr = nowDate.toLocaleString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+
+  let streamContextBlock = `Current date/time: ${dateTimeStr}`;
+  if (streamContext) {
+    streamContextBlock += `\nStreamer: ${streamContext.streamerName}`;
+    if (streamContext.isLive) {
+      streamContextBlock += `\nStream status: LIVE`;
+      if (streamContext.streamTitle) streamContextBlock += ` — "${streamContext.streamTitle}"`;
+      if (streamContext.gameName) streamContextBlock += `\nPlaying: ${streamContext.gameName}`;
+      if (streamContext.viewerCount) streamContextBlock += `\nViewers: ${streamContext.viewerCount}`;
+      if (streamContext.startedAt) {
+        const startMs = new Date(streamContext.startedAt).getTime();
+        const uptimeMin = Math.round((nowDate.getTime() - startMs) / 60000);
+        const hours = Math.floor(uptimeMin / 60);
+        const mins = uptimeMin % 60;
+        streamContextBlock += `\nUptime: ${hours > 0 ? `${hours}h ` : ""}${mins}m`;
+      }
+    } else {
+      streamContextBlock += `\nStream status: Offline`;
+    }
+  }
 
   const userPrompt = `Instructions from the streamer: ${instructions}
+
+${streamContextBlock}
 
 Recent chat (last ${chatHistory.length} messages):
 ${historyText}
