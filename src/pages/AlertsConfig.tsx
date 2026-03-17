@@ -10,7 +10,7 @@ import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
 import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
-import { defaultAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
+import { defaultAlertsConfig, normalizeAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
 
 const testAlertData: Record<AlertType, Omit<AlertEvent, 'id' | 'timestamp'>> = {
   follow: { type: 'follow', username: 'TestUser123' },
