@@ -1,16 +1,17 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
 import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
-import { defaultAlertsConfig, normalizeAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
+import { defaultAlertsConfig, normalizeAlertsConfig, ALERT_TYPE_LABELS } from "@/components/alerts/types";
 
 const testAlertData: Record<AlertType, Omit<AlertEvent, 'id' | 'timestamp'>> = {
   follow: { type: 'follow', username: 'TestUser123' },
@@ -33,6 +34,8 @@ export default function AlertsConfig() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testAlert, setTestAlert] = useState<AlertEvent | null>(null);
+  const [activeType, setActiveType] = useState<AlertType | null>('follow');
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     if (!user) { navigate("/auth"); return; }
@@ -60,13 +63,24 @@ export default function AlertsConfig() {
     toast({ title: "Copied!", description: "Overlay URL copied to clipboard" });
   };
 
-  const fireTestAlert = (type: AlertType) => {
-    const data = testAlertData[type];
+  const fireTestAlert = () => {
+    if (!activeType) return;
+    const data = testAlertData[activeType];
     setTestAlert(null);
+    setTesting(true);
     setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 10);
   };
 
-  const handleTestComplete = useCallback(() => setTestAlert(null), []);
+  const handleTestComplete = useCallback(() => {
+    setTestAlert(null);
+    setTesting(false);
+  }, []);
+
+  const previewAlert = useMemo<AlertEvent | null>(() => {
+    if (!activeType) return null;
+    const data = testAlertData[activeType];
+    return { ...data, id: 'preview-static', timestamp: Date.now() };
+  }, [activeType]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
 
@@ -89,12 +103,22 @@ export default function AlertsConfig() {
       <main className="container mx-auto px-4 py-8">
         <div className="grid lg:grid-cols-2 gap-8">
           <div className="space-y-6 max-h-[calc(100vh-200px)] overflow-y-auto pr-2">
-            <AlertStyleControls config={config} onChange={setConfig} />
+            <AlertStyleControls config={config} onChange={setConfig} onActiveTypeChange={setActiveType} />
           </div>
 
           <div className="lg:sticky lg:top-8 space-y-4">
             <Card>
-              <CardHeader><CardTitle>Preview</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  Preview
+                  {testing && (
+                    <Badge variant="secondary" className="animate-pulse text-xs gap-1">
+                      <span className="h-1.5 w-1.5 rounded-full bg-primary inline-block" />
+                      Testing
+                    </Badge>
+                  )}
+                </CardTitle>
+              </CardHeader>
               <CardContent>
                 <div
                   className="rounded-lg overflow-hidden border border-border relative"
@@ -103,26 +127,21 @@ export default function AlertsConfig() {
                     background: 'repeating-conic-gradient(hsl(var(--muted)) 0% 25%, hsl(var(--background)) 0% 50%) 50%/20px 20px',
                   }}
                 >
-                  {testAlert && (
+                  {testing && testAlert ? (
                     <AlertRenderer alert={testAlert} config={config} onComplete={handleTestComplete} />
-                  )}
+                  ) : previewAlert ? (
+                    <AlertRenderer alert={previewAlert} config={config} preview />
+                  ) : null}
                 </div>
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader><CardTitle className="text-base">Test Alerts</CardTitle></CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {ALERT_TYPES.map((type) => (
-                    <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)}>
-                      <Play className="mr-1 h-3 w-3" />
-                      {ALERT_TYPE_LABELS[type]}
-                    </Button>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            <div className="flex gap-2">
+              <Button className="flex-1" variant="outline" onClick={fireTestAlert} disabled={!activeType || testing}>
+                <Play className="mr-2 h-4 w-4" />
+                Test {activeType ? ALERT_TYPE_LABELS[activeType] : 'Alert'}
+              </Button>
+            </div>
           </div>
         </div>
       </main>

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { ALERT_TYPES, ALERT_TYPE_LABELS, ALERT_TYPE_VARIABLES, defaultMessageSty
 interface AlertStyleControlsProps {
   config: AlertsConfig;
   onChange: (config: AlertsConfig) => void;
+  onActiveTypeChange?: (type: AlertType | null) => void;
 }
 
 function MessageStyleSection({
@@ -125,11 +126,15 @@ function AlertTypeSection({
   typeConfig,
   onChange,
   userId,
+  open,
+  onOpenChange,
 }: {
   type: AlertType;
   typeConfig: AlertTypeConfig;
   onChange: (c: AlertTypeConfig) => void;
   userId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
   const videoRef = useRef<HTMLInputElement>(null);
@@ -174,7 +179,7 @@ function AlertTypeSection({
   const updateMessageStyle = (ms: MessageStyle) => onChange({ ...typeConfig, messageStyle: ms });
 
   return (
-    <Collapsible>
+    <Collapsible open={open} onOpenChange={onOpenChange}>
       <CollapsibleTrigger asChild>
         <Button variant="ghost" className="w-full justify-between px-4 py-3">
           <div className="flex items-center gap-2">
@@ -305,8 +310,16 @@ function AlertTypeSection({
   );
 }
 
-export default function AlertStyleControls({ config, onChange }: AlertStyleControlsProps) {
+export default function AlertStyleControls({ config, onChange, onActiveTypeChange }: AlertStyleControlsProps) {
   const { user } = useAuth();
+  const [openType, setOpenType] = useState<AlertType | null>(null);
+
+  const handleOpenChange = (type: AlertType, open: boolean) => {
+    const next = open ? type : null;
+    setOpenType(next);
+    onActiveTypeChange?.(next);
+  };
+
   const updateAlertType = (type: AlertType, typeConfig: AlertTypeConfig) =>
     onChange({ ...config, alertTypes: { ...config.alertTypes, [type]: typeConfig } });
 
@@ -321,6 +334,8 @@ export default function AlertStyleControls({ config, onChange }: AlertStyleContr
             typeConfig={config.alertTypes[type]}
             onChange={(c) => updateAlertType(type, c)}
             userId={user?.id || ''}
+            open={openType === type}
+            onOpenChange={(open) => handleOpenChange(type, open)}
           />
         ))}
       </CardContent>
