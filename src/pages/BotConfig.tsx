@@ -10,8 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle } from "lucide-react";
+import { useTwitchSettings } from "@/hooks/useTwitchSettings";
+import TwitchConnectionCard from "@/components/TwitchConnectionCard";
+import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert } from "lucide-react";
 
 interface BotTrigger {
   id: string;
