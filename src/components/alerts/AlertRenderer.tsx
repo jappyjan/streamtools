@@ -86,11 +86,12 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
         />
       )}
       <p
-        className="mt-2 px-4 py-2 text-center text-white font-bold text-lg"
+        className="px-4 py-2 text-center text-white font-bold text-lg"
         style={{ textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}
       >
         {message}
       </p>
+      </div>
     </div>
   );
 }
