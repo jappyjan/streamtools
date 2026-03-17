@@ -133,7 +133,10 @@ export default function Dashboard() {
       <header className="border-b border-border">
         <div className="container mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-bold">StreamKit</h1>
-          <Button variant="outline" onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" />Sign Out</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/settings")}><SettingsIcon className="mr-2 h-4 w-4" />Settings</Button>
+            <Button variant="outline" onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" />Sign Out</Button>
+          </div>
         </div>
       </header>
       <main className="container mx-auto px-4 py-8">
