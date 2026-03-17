@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown, Unlink } from "lucide-react";
+import { useTwitchSettings } from "@/hooks/useTwitchSettings";
+import { ArrowLeft, Copy, Plus, Trash2, RefreshCw, GripVertical, ChevronUp, ChevronDown, Settings, CheckCircle2 } from "lucide-react";
 
 
 interface CreditsSection {
@@ -37,10 +38,7 @@ interface WidgetData {
   config: CreditsConfig;
 }
 
-interface TwitchConnection {
-  twitch_username: string;
-  client_id: string;
-}
+// TwitchConnection interface removed — now using useTwitchSettings hook
 
 const defaultSections: CreditsSection[] = [
   { id: '1', title: 'Subscribers', enabled: true, dataType: 'subscribers' },
@@ -59,11 +57,9 @@ export default function CreditsConfig() {
   const { id } = useParams();
   const [widget, setWidget] = useState<WidgetData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [twitchConnection, setTwitchConnection] = useState<TwitchConnection | null>(null);
+  const { twitchUsername, isConnected, loading: twitchLoading } = useTwitchSettings();
   const [twitchData, setTwitchData] = useState<Record<string, any[]>>({});
   const [fetchingData, setFetchingData] = useState(false);
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -77,7 +73,6 @@ export default function CreditsConfig() {
       return;
     }
     fetchWidget();
-    fetchTwitchConnection();
   }, [id, user, authLoading]);
 
   const fetchWidget = async () => {
@@ -124,21 +119,7 @@ export default function CreditsConfig() {
     }
   };
 
-  const fetchTwitchConnection = async () => {
-    try {
-      const { data } = await supabase
-        .from("twitch_connections")
-        .select("twitch_username, client_id")
-        .eq("user_id", user?.id)
-        .maybeSingle();
-
-      if (data) {
-        setTwitchConnection(data);
-      }
-    } catch (err) {
-      console.error("Error fetching twitch connection:", err);
-    }
-  };
+  // fetchTwitchConnection removed — now using useTwitchSettings hook
 
   const updateWidget = async (updates: { name?: string; config?: CreditsConfig }) => {
     if (!widget) return;
@@ -196,20 +177,10 @@ export default function CreditsConfig() {
     toast({ title: "Copied!", description: "Overlay URL copied to clipboard" });
   };
 
-  const startTwitchOAuth = () => {
-    if (!clientId || !clientSecret) {
-      toast({ variant: "destructive", title: "Error", description: "Please enter your Twitch Client ID and Secret" });
-      return;
-    }
-    sessionStorage.setItem('twitch_client_id', clientId);
-    sessionStorage.setItem('twitch_client_secret', clientSecret);
-    const redirectUri = `${window.location.origin}/twitch-callback`;
-    const scopes = ['channel:read:subscriptions', 'moderator:read:followers', 'moderator:read:chatters', 'bits:read', 'moderation:read', 'channel:read:vips'].join(' ');
-    window.location.href = `https://id.twitch.tv/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
-  };
+  // startTwitchOAuth removed — now handled centrally in Settings page
 
   const fetchTwitchData = async () => {
-    if (!twitchConnection) return;
+    if (!isConnected) return;
     setFetchingData(true);
     try {
       const enabledTypes = widget?.config.sections.filter(s => s.enabled && s.dataType !== 'custom').map(s => s.dataType) || [];
@@ -228,22 +199,7 @@ export default function CreditsConfig() {
     }
   };
 
-  const disconnectTwitch = async () => {
-    try {
-      const { error } = await supabase
-        .from("twitch_connections")
-        .delete()
-        .eq("user_id", user?.id);
-
-      if (error) throw error;
-
-      setTwitchConnection(null);
-      setTwitchData({});
-      toast({ title: "Disconnected", description: "Twitch account disconnected. You can reconnect with new credentials." });
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Error", description: error.message || "Failed to disconnect Twitch" });
-    }
-  };
+  // disconnectTwitch removed — now handled centrally in Settings page
 
   if (loading || authLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
@@ -318,38 +274,26 @@ export default function CreditsConfig() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Twitch Connection</CardTitle>
-              <CardDescription>{twitchConnection ? `Connected as ${twitchConnection.twitch_username}` : 'Connect your Twitch account to fetch data'}</CardDescription>
+              <CardTitle className="flex items-center gap-2">
+                Twitch Connection
+                {isConnected && <CheckCircle2 className="h-5 w-5 text-green-500" />}
+              </CardTitle>
+              <CardDescription>
+                {isConnected
+                  ? `Connected as ${twitchUsername || "unknown"}`
+                  : "Connect your Twitch account in Settings to fetch data"}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!twitchConnection ? (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="clientId">Twitch Client ID</Label>
-                    <Input id="clientId" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Your Twitch app client ID" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="clientSecret">Twitch Client Secret</Label>
-                    <Input id="clientSecret" type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Your Twitch app client secret" />
-                  </div>
-                  <Button onClick={startTwitchOAuth}><ExternalLink className="mr-2 h-4 w-4" />Connect Twitch</Button>
-                  <p className="text-sm text-muted-foreground">Create a Twitch app at <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener noreferrer" className="underline">dev.twitch.tv</a>. Set redirect URL to: {window.location.origin}/twitch-callback</p>
-                </>
+              {!isConnected ? (
+                <Button variant="outline" onClick={() => navigate("/settings")}>
+                  <Settings className="mr-2 h-4 w-4" />Go to Settings
+                </Button>
               ) : (
-                <div className="space-y-4">
-                  <div className="flex gap-2">
-                    <Button onClick={fetchTwitchData} disabled={fetchingData} className="flex-1">
-                      <RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />
-                      {fetchingData ? 'Fetching...' : 'Fetch Data'}
-                    </Button>
-                    <Button variant="destructive" onClick={disconnectTwitch}>
-                      <Unlink className="mr-2 h-4 w-4" />Disconnect
-                    </Button>
-                  </div>
-                  <p className="text-sm text-muted-foreground">
-                    If your credentials are invalid, disconnect and reconnect with new credentials.
-                  </p>
-                </div>
+                <Button onClick={fetchTwitchData} disabled={fetchingData}>
+                  <RefreshCw className={`mr-2 h-4 w-4 ${fetchingData ? 'animate-spin' : ''}`} />
+                  {fetchingData ? 'Fetching...' : 'Fetch Data'}
+                </Button>
               )}
             </CardContent>
           </Card>
