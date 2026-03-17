@@ -99,3 +99,29 @@ export function defaultAlertsConfig(): AlertsConfig {
   }
   return { alertTypes };
 }
+
+function safeDuration(d: unknown): number {
+  const n = Number(d);
+  if (!n || n <= 0) return 5;
+  if (n > 300) return Math.round(n / 1000); // legacy ms → s
+  return Math.min(Math.max(n, 1), 30);
+}
+
+export function normalizeAlertsConfig(saved: Partial<AlertsConfig> | null | undefined): AlertsConfig {
+  const defaults = defaultAlertsConfig();
+  if (!saved?.alertTypes) return defaults;
+  const merged = { ...defaults.alertTypes };
+  for (const type of ALERT_TYPES) {
+    const s = saved.alertTypes[type];
+    if (s) {
+      merged[type] = {
+        ...defaults.alertTypes[type],
+        ...s,
+        duration: safeDuration(s.duration),
+        mediaGap: typeof s.mediaGap === 'number' ? s.mediaGap : 8,
+        transition: s.transition || 'fade',
+      };
+    }
+  }
+  return { alertTypes: merged };
+}

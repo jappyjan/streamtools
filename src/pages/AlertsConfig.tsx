@@ -10,7 +10,7 @@ import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
 import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
-import { defaultAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
+import { defaultAlertsConfig, normalizeAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
 
 const testAlertData: Record<AlertType, Omit<AlertEvent, 'id' | 'timestamp'>> = {
   follow: { type: 'follow', username: 'TestUser123' },
@@ -43,17 +43,7 @@ export default function AlertsConfig() {
     const { data, error } = await supabase.from("widgets").select("*").eq("id", id).eq("user_id", user?.id).single();
     if (error || !data) { toast({ variant: "destructive", title: "Error", description: "Widget not found" }); navigate("/dashboard"); return; }
     setName(data.name);
-    const defaults = defaultAlertsConfig();
-    const saved = data.config as unknown as AlertsConfigType;
-    if (saved?.alertTypes) {
-      const merged = { ...defaults.alertTypes };
-      for (const type of ALERT_TYPES) {
-        if (saved.alertTypes[type]) {
-          merged[type] = { ...defaults.alertTypes[type], ...saved.alertTypes[type] };
-        }
-      }
-      setConfig({ alertTypes: merged });
-    }
+    setConfig(normalizeAlertsConfig(data.config as unknown as AlertsConfigType));
     setLoading(false);
   };
 
@@ -72,7 +62,8 @@ export default function AlertsConfig() {
 
   const fireTestAlert = (type: AlertType) => {
     const data = testAlertData[type];
-    setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() });
+    setTestAlert(null);
+    setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 10);
   };
 
   const handleTestComplete = useCallback(() => setTestAlert(null), []);
@@ -124,7 +115,7 @@ export default function AlertsConfig() {
               <CardContent>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {ALERT_TYPES.map((type) => (
-                    <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)} disabled={!!testAlert}>
+                    <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)}>
                       <Play className="mr-1 h-3 w-3" />
                       {ALERT_TYPE_LABELS[type]}
                     </Button>

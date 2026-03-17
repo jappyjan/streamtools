@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AlertRenderer from "./alerts/AlertRenderer";
 import type { AlertEvent, AlertsConfig } from "./alerts/types";
+import { normalizeAlertsConfig } from "./alerts/types";
 
 interface AlertWidgetProps {
   config: AlertsConfig;
@@ -9,7 +10,8 @@ interface AlertWidgetProps {
   userId?: string;
 }
 
-export default function AlertWidget({ config, widgetId, userId }: AlertWidgetProps) {
+export default function AlertWidget({ config: rawConfig, widgetId, userId }: AlertWidgetProps) {
+  const config = normalizeAlertsConfig(rawConfig);
   const [queue, setQueue] = useState<AlertEvent[]>([]);
   const [current, setCurrent] = useState<AlertEvent | null>(null);
   const processingRef = useRef(false);
