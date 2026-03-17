@@ -12,12 +12,112 @@ import { ChevronDown, Upload, X, Video, Image, Volume2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import type { AlertsConfig, AlertTypeConfig, AlertType, Transition } from "./types";
-import { ALERT_TYPES, ALERT_TYPE_LABELS, ALERT_TYPE_VARIABLES } from "./types";
+import type { AlertsConfig, AlertTypeConfig, AlertType, Transition, MessageStyle } from "./types";
+import { ALERT_TYPES, ALERT_TYPE_LABELS, ALERT_TYPE_VARIABLES, defaultMessageStyle } from "./types";
 
 interface AlertStyleControlsProps {
   config: AlertsConfig;
   onChange: (config: AlertsConfig) => void;
+}
+
+function MessageStyleSection({
+  style,
+  onChange,
+}: {
+  style: MessageStyle;
+  onChange: (s: MessageStyle) => void;
+}) {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="w-full justify-between text-xs">
+          Message Style <ChevronDown className="h-3 w-3" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 pt-2">
+        {/* Font Size */}
+        <div className="space-y-1">
+          <Label className="text-xs">Font Size: {style.fontSize}px</Label>
+          <Slider value={[style.fontSize]} onValueChange={([v]) => onChange({ ...style, fontSize: v })} min={8} max={72} step={1} />
+        </div>
+
+        {/* Font Family */}
+        <div className="space-y-1">
+          <Label className="text-xs">Font Family</Label>
+          <Select value={style.fontFamily} onValueChange={(v) => onChange({ ...style, fontFamily: v })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="inherit">System</SelectItem>
+              <SelectItem value="Arial, sans-serif">Arial</SelectItem>
+              <SelectItem value="Georgia, serif">Georgia</SelectItem>
+              <SelectItem value="'Courier New', monospace">Courier</SelectItem>
+              <SelectItem value="Impact, sans-serif">Impact</SelectItem>
+              <SelectItem value="'Comic Sans MS', cursive">Comic Sans</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Colors */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="space-y-1">
+            <Label className="text-xs">Text Color</Label>
+            <Input type="color" value={style.color} onChange={(e) => onChange({ ...style, color: e.target.value })} className="h-8 p-1" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Background</Label>
+            <Input type="color" value={style.backgroundColor === 'transparent' ? '#000000' : style.backgroundColor} onChange={(e) => onChange({ ...style, backgroundColor: e.target.value })} className="h-8 p-1" />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Checkbox
+            checked={style.backgroundColor === 'transparent'}
+            onCheckedChange={(v) => onChange({ ...style, backgroundColor: v ? 'transparent' : '#000000' })}
+          />
+          <Label className="text-xs">Transparent background</Label>
+        </div>
+
+        {/* Border Radius */}
+        <div className="space-y-1">
+          <Label className="text-xs">Rounding: {style.borderRadius}px</Label>
+          <Slider value={[style.borderRadius]} onValueChange={([v]) => onChange({ ...style, borderRadius: v })} min={0} max={24} step={1} />
+        </div>
+
+        {/* Padding */}
+        <div className="space-y-1">
+          <Label className="text-xs">Padding: {style.padding}px</Label>
+          <Slider value={[style.padding]} onValueChange={([v]) => onChange({ ...style, padding: v })} min={0} max={32} step={1} />
+        </div>
+
+        {/* Shadow */}
+        <div className="space-y-1">
+          <Label className="text-xs">Text Shadow</Label>
+          <Input value={style.shadow} onChange={(e) => onChange({ ...style, shadow: e.target.value })} className="h-8 text-xs" placeholder="0 2px 6px rgba(0,0,0,0.8)" />
+        </div>
+
+        {/* Layer */}
+        <div className="space-y-1">
+          <Label className="text-xs">Layer</Label>
+          <Select value={style.position} onValueChange={(v) => onChange({ ...style, position: v as 'above' | 'below' })}>
+            <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="below">Below Media</SelectItem>
+              <SelectItem value="above">Above Media</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* X / Y offsets */}
+        <div className="space-y-1">
+          <Label className="text-xs">X Offset: {style.x}px</Label>
+          <Slider value={[style.x]} onValueChange={([v]) => onChange({ ...style, x: v })} min={-400} max={400} step={1} />
+        </div>
+        <div className="space-y-1">
+          <Label className="text-xs">Y Offset: {style.y}px</Label>
+          <Slider value={[style.y]} onValueChange={([v]) => onChange({ ...style, y: v })} min={-400} max={400} step={1} />
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 function AlertTypeSection({
@@ -38,7 +138,7 @@ function AlertTypeSection({
 
   const hasVideo = !!typeConfig.videoUrl;
 
-  const uploadFile = async (file: File, prefix: string): Promise<string | null> => {
+  const uploadFile = async (file: File): Promise<string | null> => {
     const ext = file.name.split('.').pop() || 'bin';
     const path = `${userId}/${crypto.randomUUID()}.${ext}`;
     const { error } = await supabase.storage.from('alert-media').upload(path, file);
@@ -53,23 +153,25 @@ function AlertTypeSection({
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await uploadFile(file, 'video');
+    const url = await uploadFile(file);
     if (url) onChange({ ...typeConfig, videoUrl: url, imageUrl: '' });
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await uploadFile(file, 'image');
+    const url = await uploadFile(file);
     if (url) onChange({ ...typeConfig, imageUrl: url });
   };
 
   const handleSoundUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await uploadFile(file, 'sound');
+    const url = await uploadFile(file);
     if (url) onChange({ ...typeConfig, soundUrl: url });
   };
+
+  const updateMessageStyle = (ms: MessageStyle) => onChange({ ...typeConfig, messageStyle: ms });
 
   return (
     <Collapsible>
@@ -112,7 +214,7 @@ function AlertTypeSection({
           )}
         </div>
 
-        {/* Image Upload (disabled when video is set) */}
+        {/* Image Upload */}
         <div className="space-y-2">
           <Label className={`flex items-center gap-1 ${hasVideo ? 'opacity-50' : ''}`}><Image className="h-3 w-3" /> Image / GIF</Label>
           {typeConfig.imageUrl && !hasVideo ? (
@@ -131,7 +233,7 @@ function AlertTypeSection({
           )}
         </div>
 
-        {/* Use Video Sound (only shown when video set) */}
+        {/* Use Video Sound */}
         {hasVideo && (
           <div className="flex items-center gap-2">
             <Checkbox
@@ -143,7 +245,7 @@ function AlertTypeSection({
           </div>
         )}
 
-        {/* Sound Upload (disabled when useVideoSound is on + video set) */}
+        {/* Sound Upload */}
         <div className="space-y-2">
           <Label className={`flex items-center gap-1 ${hasVideo && typeConfig.useVideoSound ? 'opacity-50' : ''}`}>
             <Volume2 className="h-3 w-3" /> Sound
@@ -163,10 +265,14 @@ function AlertTypeSection({
           )}
         </div>
 
-        {/* Media Gap */}
+        {/* Media Size */}
         <div className="space-y-1">
-          <Label>Media / Text Gap: {typeConfig.mediaGap ?? 8}px</Label>
-          <Slider value={[typeConfig.mediaGap ?? 8]} onValueChange={([v]) => onChange({ ...typeConfig, mediaGap: v })} min={0} max={60} step={2} />
+          <Label>Media Width: {typeConfig.mediaWidth}px</Label>
+          <Slider value={[typeConfig.mediaWidth]} onValueChange={([v]) => onChange({ ...typeConfig, mediaWidth: v })} min={50} max={800} step={5} />
+        </div>
+        <div className="space-y-1">
+          <Label>Media Height: {typeConfig.mediaHeight}px</Label>
+          <Slider value={[typeConfig.mediaHeight]} onValueChange={([v]) => onChange({ ...typeConfig, mediaHeight: v })} min={50} max={800} step={5} />
         </div>
 
         {/* Duration */}
@@ -188,6 +294,12 @@ function AlertTypeSection({
             </SelectContent>
           </Select>
         </div>
+
+        {/* Message Style */}
+        <MessageStyleSection
+          style={typeConfig.messageStyle ?? defaultMessageStyle()}
+          onChange={updateMessageStyle}
+        />
       </CollapsibleContent>
     </Collapsible>
   );
