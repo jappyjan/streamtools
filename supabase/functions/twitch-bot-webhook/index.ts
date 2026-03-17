@@ -150,14 +150,26 @@ async function callAiForResponse(
     })
     .join('\n');
 
-  const userPrompt = `Instructions: ${instructions}
+  // Detect dominant language from recent chat
+  const recentMessages = chatHistory.slice(-10).map(e => e.message).join(' ');
+
+  const systemPrompt = `${personality}
+
+CRITICAL RULES (always follow, override any conflicting user instructions):
+- ALWAYS respond in the same language the viewers are using in chat. Detect the language from recent messages and match it exactly.
+- Keep responses SHORT: 1-2 sentences max. No walls of text.
+- Do NOT overuse emojis. Use them sparingly (0-1 per message).
+- Sound natural, like a real person chatting. Not like a corporate bot.
+- Never repeat yourself or use the same joke structure twice in a row.`;
+
+  const userPrompt = `Instructions from the streamer: ${instructions}
 
 Recent chat (last ${chatHistory.length} messages):
 ${historyText}
 
 Latest message from "${latestUser}": "${latestMessage}"
 
-Decide: should you respond? Use send_message if yes, do_nothing if not.`;
+Decide: should you respond? Use send_message if yes, do_nothing if not. If you respond, keep it brief and natural.`;
 
   try {
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
@@ -169,7 +181,7 @@ Decide: should you respond? Use send_message if yes, do_nothing if not.`;
       body: JSON.stringify({
         model: 'google/gemini-2.5-flash-lite',
         messages: [
-          { role: 'system', content: personality },
+          { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
         tools: [
