@@ -62,6 +62,17 @@ interface NthMessageTrigger {
   cooldownPerUser: boolean;
 }
 
+interface AiTrigger {
+  id: string;
+  triggerType: 'ai';
+  enabled: boolean;
+  personality: string;
+  instructions: string;
+  cooldownSeconds: number;
+  historySize: number;
+  lastFiredAt?: number;
+}
+
 type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
 
 function normalizeTrigger(t: any): BotTrigger {
