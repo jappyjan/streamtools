@@ -199,22 +199,7 @@ export default function CreditsConfig() {
     }
   };
 
-  const disconnectTwitch = async () => {
-    try {
-      const { error } = await supabase
-        .from("twitch_connections")
-        .delete()
-        .eq("user_id", user?.id);
-
-      if (error) throw error;
-
-      setTwitchConnection(null);
-      setTwitchData({});
-      toast({ title: "Disconnected", description: "Twitch account disconnected. You can reconnect with new credentials." });
-    } catch (error: any) {
-      toast({ variant: "destructive", title: "Error", description: error.message || "Failed to disconnect Twitch" });
-    }
-  };
+  // disconnectTwitch removed — now handled centrally in Settings page
 
   if (loading || authLoading) {
     return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
