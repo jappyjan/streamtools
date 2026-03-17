@@ -86,7 +86,9 @@ function normalizeAiTrigger(t: any): AiTrigger {
     instructions: t.instructions || '',
     cooldownSeconds: t.cooldownSeconds ?? 30,
     historySize: t.historySize ?? 20,
+    heartbeatMinutes: t.heartbeatMinutes ?? 0,
     lastFiredAt: t.lastFiredAt,
+    lastHeartbeatAt: t.lastHeartbeatAt,
   };
 }
 
