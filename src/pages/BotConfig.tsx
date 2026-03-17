@@ -75,6 +75,19 @@ interface AiTrigger {
 
 type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
 
+function normalizeAiTrigger(t: any): AiTrigger {
+  return {
+    id: t.id || crypto.randomUUID(),
+    triggerType: 'ai' as const,
+    enabled: t.enabled !== false,
+    personality: t.personality || '',
+    instructions: t.instructions || '',
+    cooldownSeconds: t.cooldownSeconds ?? 30,
+    historySize: t.historySize ?? 20,
+    lastFiredAt: t.lastFiredAt,
+  };
+}
+
 function normalizeTrigger(t: any): BotTrigger {
   if (!t.triggerType || t.triggerType === 'chat') {
     return { ...t, triggerType: 'chat' as const };
