@@ -130,7 +130,7 @@ export default function AlertsConfig() {
                 >
                   {testing && testAlert ? (
                     <AlertRenderer alert={testAlert} config={config} onComplete={handleTestComplete} />
-                  ) : previewAlert ? (
+                  ) : !testing && previewAlert ? (
                     <AlertRenderer alert={previewAlert} config={config} preview />
                   ) : null}
                 </div>
