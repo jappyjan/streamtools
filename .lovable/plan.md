@@ -1,124 +1,62 @@
 
 
-# Stream Alerts Widget
+## Message Text Style + Media Size Configuration
 
-## Overview
+### Changes to `src/components/alerts/types.ts`
 
-A new "Alerts" widget type that displays animated notifications when Twitch events occur (follows, subscriptions, cheers/bits, raids, gift subs). Each alert type has fully configurable visuals, animations, sounds, and effects like confetti, particles, and screen shake.
+Add `MessageStyle` interface and `mediaSize` to `AlertTypeConfig`, remove `mediaGap`:
 
-## How It Works
-
-### Receiving Twitch Events
-
-Twitch provides **EventSub via WebSocket** -- the overlay connects directly to `wss://eventsub.wss.twitch.tv/ws` from the browser. When connected, Twitch sends a welcome message with a session ID. The overlay then subscribes to event types (follow, subscribe, cheer, raid) through the Twitch API.
-
-Since the overlay is a public URL (no logged-in user), we need a **backend function** to:
-1. Look up the widget's `user_id`
-2. Decrypt their stored Twitch credentials
-3. Return a fresh access token + client ID to the overlay
-4. Create EventSub subscriptions on behalf of the user
-
-### New Edge Function: `twitch-eventsub`
-
-This function will:
-- Accept a widget ID and WebSocket session ID
-- Look up the widget owner's Twitch connection (reusing the existing encryption/decryption pattern from `twitch-data`)
-- Auto-refresh the token if expiring
-- Create EventSub subscriptions for the configured alert types using the Twitch Helix API
-- Return the broadcaster info needed for the overlay
-
-### Alert Types Supported
-
-| Alert Type | Twitch EventSub | Data Shown |
-|---|---|---|
-| New Follower | `channel.follow` | Username |
-| Subscription | `channel.subscribe` | Username, tier (1/2/3) |
-| Gift Subs | `channel.subscription.gift` | Gifter, amount, tier |
-| Bits/Cheer | `channel.cheer` | Username, bits amount, message |
-| Raid | `channel.raid` | Raider name, viewer count |
-
-## Configurable Options
-
-### Per Alert Type
-- Enable/disable each alert type individually
-- Custom message template (e.g., "{user} just followed!")
-- Custom alert image (upload via existing scene-images bucket)
-- Alert duration (how long it stays on screen)
-- Custom sound URL (optional)
-
-### Visual Style (Global)
-- Font family (sans/serif/mono/custom)
-- Font size for username and message
-- Text colors (primary, secondary)
-- Text shadow and glow effects
-- Background color, opacity, border radius
-- Alert box width/height
-
-### Animations (Global with per-type overrides)
-- **Entrance**: fade-in, slide-from-top, slide-from-bottom, scale-bounce, flip, zoom-spin
-- **Exit**: fade-out, slide-out, scale-down
-- **Animation duration** (100ms - 2000ms)
-- **Alert position** on screen (top-center, center, bottom-center, or custom)
-
-### Effects
-- **Confetti**: Toggle on/off, customize colors, particle count, duration, style (cannon, rain, fireworks)
-- **Screen shake**: Toggle, intensity, duration
-- **Glow/pulse**: Pulsing border glow effect around the alert box
-- **Particle burst**: Stars/hearts/sparkles radiating from alert
-
-## New Files
-
-### Components
-- `src/components/AlertWidget.tsx` -- Main alert overlay widget; manages the EventSub WebSocket connection, alert queue, and renders alerts one at a time
-- `src/components/alerts/AlertRenderer.tsx` -- Renders a single alert with entrance/exit animations based on config
-- `src/components/alerts/ConfettiEffect.tsx` -- Canvas-based confetti particle system (no external dependencies)
-- `src/components/alerts/ParticleEffect.tsx` -- Canvas-based particle burst effect (stars, hearts, sparkles)
-- `src/components/alerts/AlertStyleControls.tsx` -- Configuration UI with collapsible panels for each setting group
-
-### Pages
-- `src/pages/AlertsConfig.tsx` -- Configuration page (following pattern of ChatConfig/SceneConfig) with live preview, test alert button, and all style controls
-
-### Edge Function
-- `supabase/functions/twitch-eventsub/index.ts` -- Creates EventSub subscriptions and returns auth credentials for WebSocket connection
-
-## Modified Files
-
-- `src/App.tsx` -- Add `/alerts/:id` route
-- `src/pages/Dashboard.tsx` -- Add "Alerts" to the New Widget dropdown with a `Bell` icon, handle navigation to `/alerts/:id`
-- `src/pages/WidgetOverlay.tsx` -- Import and render `AlertWidget` for type `'alerts'`, set fullscreen mode
-
-## Technical Details
-
-### EventSub WebSocket Flow (in AlertWidget)
-
-```text
-1. Overlay loads -> fetches widget config from DB
-2. Overlay connects to wss://eventsub.wss.twitch.tv/ws
-3. Receives welcome message with session_id
-4. Calls twitch-eventsub edge function with widget_id + session_id
-5. Edge function creates EventSub subscriptions via Twitch API
-6. Twitch sends events through the WebSocket
-7. Overlay parses events and queues alerts
-8. Alerts display one at a time with configured animations
+```typescript
+export interface MessageStyle {
+  fontSize: number;        // px, default 24
+  fontFamily: string;      // default 'inherit'
+  color: string;           // default '#ffffff'
+  backgroundColor: string; // default 'transparent'
+  borderRadius: number;    // px, default 0
+  padding: number;         // px, default 8
+  shadow: string;          // CSS text-shadow
+  position: 'above' | 'below'; // z-layer relative to media
+  x: number;               // px offset from center, default 0
+  y: number;               // px offset from center, default 0
+}
 ```
 
-### Confetti Implementation
+- Add `messageStyle: MessageStyle` to `AlertTypeConfig`
+- Add `mediaWidth: number` (px, default 300) and `mediaHeight: number` (px, default 300) to `AlertTypeConfig`
+- Remove `mediaGap`
+- Add `defaultMessageStyle()` helper
+- Update `normalizeAlertsConfig` to migrate legacy `mediaGap` and fill defaults
 
-Pure canvas-based particle system -- no external libraries. Creates particles with randomized:
-- Position, velocity, rotation
-- Colors (configurable palette or random rainbow)
-- Gravity and air resistance for realistic falling
-- Multiple styles: classic rectangles, circles, stars
+### Changes to `src/components/alerts/AlertRenderer.tsx`
 
-### Alert Queue
+- Container uses `position: relative` with centered content
+- Media (video/image) rendered with explicit `width`/`height` from config
+- Text rendered with `position: absolute`, placed using `left: 50% + x`, `top: 50% + y` with `transform: translate(-50%, -50%)` so x/y are offsets from center in px
+- `position: 'above'/'below'` controls `z-index` (above=2, below=0, media=1)
+- All message style props applied as inline styles
 
-Alerts are queued and displayed one at a time. Each alert shows for its configured duration, then exits with the exit animation before the next one appears. If alerts stack up, they play sequentially.
+### Changes to `src/components/alerts/AlertStyleControls.tsx`
 
-### Test Alert Button
+Replace "Media / Text Gap" slider with two new sub-sections:
 
-The config page includes a "Test Alert" button for each type that simulates a fake event so users can preview their styling without needing a live Twitch event.
+**Media Size** (inside each alert type collapsible):
+- Width slider 50–800px
+- Height slider 50–800px
 
-### Twitch OAuth Scopes
+**Message Style** (inside each alert type collapsible):
+- Font size slider 8–72px
+- Font family select (System, Arial, Georgia, Courier, Impact)
+- Text color — color input
+- Background color — color input
+- Border radius slider 0–24px
+- Padding slider 0–32px
+- Text shadow — text input
+- Layer select: Above Media / Below Media
+- X offset slider -400 to 400 px
+- Y offset slider -400 to 400 px
 
-EventSub for these events requires specific scopes. The existing OAuth flow may need the user to re-authenticate with additional scopes if they weren't originally granted. The `channel.follow` subscription requires `moderator:read:followers`. Subscriptions need `channel:read:subscriptions`. Bits need `bits:read`. The config page will show which scopes are needed and prompt reconnection if necessary.
+### Files
+- `src/components/alerts/types.ts`
+- `src/components/alerts/AlertRenderer.tsx`
+- `src/components/alerts/AlertStyleControls.tsx`
 
