@@ -225,7 +225,7 @@ serve(async (req) => {
           body: JSON.stringify({
             broadcaster_id: broadcasterId,
             sender_id: connRaw.twitch_user_id,
-            message: responseText,
+            message: `🤖 ${responseText}`,
           }),
         });
 
