@@ -68,8 +68,18 @@ export default function AlertsConfig() {
     const data = testAlertData[activeType];
     setTestAlert(null);
     setTesting(true);
-    // Clear preview briefly so video restarts from beginning
     setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 500);
+  };
+
+  const fireLiveTestAlert = async () => {
+    if (!activeType || !id) return;
+    const data = testAlertData[activeType];
+    const alertEvent = { ...data, id: crypto.randomUUID(), timestamp: Date.now() };
+    const channel = supabase.channel(`overlay-test-${id}`);
+    await channel.subscribe();
+    await channel.send({ type: 'broadcast', event: 'test-alert', payload: alertEvent });
+    supabase.removeChannel(channel);
+    toast({ title: "Sent!", description: "Test alert sent to live overlay" });
   };
 
   const handleTestComplete = useCallback(() => {
