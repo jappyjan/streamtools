@@ -82,7 +82,7 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
     : { ...transitionEnter[transition], ...transitionActive };
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
+    <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
       <div className="flex flex-col items-center max-w-[90vw]" style={style}>
         {hasVideo && (
           <video src={tc.videoUrl} autoPlay muted={!tc.useVideoSound} playsInline className="max-h-[60vh] max-w-full rounded-lg" />
