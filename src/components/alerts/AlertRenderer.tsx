@@ -52,14 +52,14 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
 
   useEffect(() => {
     if (!tc) { onComplete(); return; }
-    const enterTimer = requestAnimationFrame(() => setPhase('show'));
+    const enterTimer = setTimeout(() => setPhase('show'), 50);
     const exitTimer = setTimeout(() => setPhase('exit'), duration - 400);
     const doneTimer = setTimeout(() => {
       setPhase('done');
       onComplete();
     }, duration);
     return () => {
-      cancelAnimationFrame(enterTimer);
+      clearTimeout(enterTimer);
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
     };
