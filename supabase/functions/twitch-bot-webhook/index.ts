@@ -492,8 +492,9 @@ serve(async (req) => {
 
       // --- channel.chat.message ---
       if (subType === "channel.chat.message") {
-        // Skip all trigger processing if stream is offline (auto-pause)
-        if (config.streamOnline === false) {
+        // Skip all trigger processing if stream is offline (auto-pause), unless test mode is active
+        const testModeActive = config.testModeUntil && new Date(config.testModeUntil).getTime() > Date.now();
+        if (config.streamOnline === false && !testModeActive) {
           return new Response("OK", { status: 200, headers: corsHeaders });
         }
 
