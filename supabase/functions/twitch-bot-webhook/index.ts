@@ -367,13 +367,14 @@ serve(async (req) => {
 
       // --- stream.online: reset chat counts ---
       if (subType === "stream.online") {
-        console.log("Stream went online, resetting chat counts");
+        console.log("Stream went online, resetting chat counts and enabling bot");
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase
           .from("widgets")
           .update({
             config: {
               ...config,
+              streamOnline: true,
               streamSessionId: event.id || crypto.randomUUID(),
               streamChatCounts: {},
               nthMessageTriggers: nthTriggers,
