@@ -369,8 +369,51 @@ serve(async (req) => {
         }
       }
 
+      // --- AI Heartbeat ---
+      const aiTriggers: AiTrigger[] = config.aiTriggers || [];
+      for (const trigger of aiTriggers) {
+        if (!trigger.enabled || !trigger.personality || !trigger.heartbeatMinutes || trigger.heartbeatMinutes < 5) continue;
+
+        const lastHb = trigger.lastHeartbeatAt || 0;
+        const elapsedMin = (now - lastHb) / 1000 / 60;
+        if (elapsedMin < trigger.heartbeatMinutes) continue;
+
+        // Lazy-load connection
+        if (!connRaw) {
+          const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).single();
+          connRaw = data;
+          if (!connRaw) { console.error(`No Twitch connection for user ${widget.user_id}`); break; }
+        }
+
+        // Fetch stream context
+        let streamContext: StreamContext | undefined;
+        try {
+          const { clientId, accessToken } = await getDecryptedConnection(connRaw, supabase, widget.user_id);
+          streamContext = await fetchStreamContext(connRaw.twitch_user_id, clientId, accessToken);
+        } catch (e) { console.error('Failed to fetch stream context for heartbeat:', e); }
+
+        const chatHistory: ChatHistoryEntry[] = config.recentChatHistory || [];
+        const aiResponse = await callAiHeartbeat(
+          trigger.personality,
+          trigger.instructions || 'Keep the chat alive with interesting comments.',
+          chatHistory.slice(-(trigger.historySize || 20)),
+          streamContext,
+        );
+
+        if (aiResponse) {
+          const success = await sendChatMessage(supabase, widget.user_id, connRaw.twitch_user_id, aiResponse, connRaw);
+          if (success) {
+            totalSent++;
+            console.log(`AI heartbeat for widget ${widget.id}: "${aiResponse.substring(0, 50)}..."`);
+          }
+        }
+
+        trigger.lastHeartbeatAt = now;
+        configUpdated = true;
+      }
+
       if (configUpdated) {
-        await supabase.from('widgets').update({ config: { ...config, triggers } }).eq('id', widget.id);
+        await supabase.from('widgets').update({ config: { ...config, triggers, aiTriggers } }).eq('id', widget.id);
       }
     }
 
