@@ -178,8 +178,9 @@ serve(async (req) => {
       const broadcasterId = event.broadcaster_user_id;
       const chatterUserId = event.chatter_user_id;
 
-      // Don't respond to self (the bot's own messages)
-      if (chatterUserId === broadcasterId) {
+      // Don't respond to the bot's own messages (prefixed with 🤖)
+      if (chatterUserId === broadcasterId && chatMessage.startsWith('🤖')) {
+        console.log('Skipping bot\'s own message to prevent loop');
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
 
