@@ -68,6 +68,7 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
         transition: transition === 'none' ? 'none' : 'opacity 0.4s ease, transform 0.4s ease',
       }}
     >
+      <div className="flex flex-col items-center" style={{ gap: `${gap}px` }}>
       {hasVideo && (
         <video
           src={tc.videoUrl}
