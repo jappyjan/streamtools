@@ -7,6 +7,7 @@ export const ALERT_TYPES = [
   'raid',
   'hypeTrainBegin',
   'hypeTrainEnd',
+  'nthMessage',
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
@@ -20,6 +21,7 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   raid: 'Raid',
   hypeTrainBegin: 'Hype Train Start',
   hypeTrainEnd: 'Hype Train End',
+  nthMessage: 'Nth Message',
 };
 
 export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
@@ -31,6 +33,7 @@ export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
   raid: '{user}, {viewers}',
   hypeTrainBegin: '{level}, {total}',
   hypeTrainEnd: '{level}, {total}',
+  nthMessage: '{user}, {count}',
 };
 
 export type Transition = 'none' | 'fade' | 'slide-up' | 'slide-down';
@@ -81,6 +84,7 @@ export interface AlertTypeConfig {
   mediaDelay: number;   // ms, default 0
   soundDelay: number;   // ms, default 0
   messageDelay: number; // ms, default 0
+  messageNumber?: number; // for nthMessage: fire on Nth message (default 1)
 }
 
 export interface AlertsConfig {
@@ -98,6 +102,7 @@ export interface AlertEvent {
   months?: number;
   level?: number;
   total?: number;
+  count?: number; // for nthMessage: the user's message count
   timestamp: number;
 }
 
@@ -111,12 +116,13 @@ function defaultTemplate(type: AlertType): string {
     case 'raid': return '{user} raided with {viewers} viewers!';
     case 'hypeTrainBegin': return 'Hype Train started! Level {level}';
     case 'hypeTrainEnd': return 'Hype Train ended at level {level}!';
+    case 'nthMessage': return 'Welcome {user}! (message #{count})';
   }
 }
 
 export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
   return {
-    enabled: true,
+    enabled: type !== 'nthMessage', // disabled by default for nthMessage
     messageTemplate: defaultTemplate(type),
     videoUrl: '',
     imageUrl: '',
@@ -130,6 +136,7 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     mediaDelay: 0,
     soundDelay: 0,
     messageDelay: 0,
+    ...(type === 'nthMessage' ? { messageNumber: 1 } : {}),
   };
 }
 

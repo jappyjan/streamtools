@@ -64,6 +64,9 @@ const EVENT_TYPES = [
   { type: 'channel.raid', version: '1', condition: (id: string) => ({ to_broadcaster_user_id: id }) },
   { type: 'channel.hype_train.begin', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
   { type: 'channel.hype_train.end', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.chat.message', version: '1', condition: (id: string) => ({ broadcaster_user_id: id, user_id: id }) },
+  { type: 'stream.online', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'stream.offline', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
 ];
 
 serve(async (req) => {

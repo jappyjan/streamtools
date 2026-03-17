@@ -196,6 +196,20 @@ function AlertTypeSection({
           <Switch checked={typeConfig.enabled} onCheckedChange={(v) => onChange({ ...typeConfig, enabled: v })} />
         </div>
 
+        {/* Message Number (nthMessage only) */}
+        {type === 'nthMessage' && (
+          <div className="space-y-1">
+            <Label>Message Number</Label>
+            <Input
+              type="number"
+              min={1}
+              value={typeConfig.messageNumber ?? 1}
+              onChange={(e) => onChange({ ...typeConfig, messageNumber: Math.max(1, parseInt(e.target.value) || 1) })}
+            />
+            <p className="text-xs text-muted-foreground">Fire alert when a user sends their Nth message in the current stream</p>
+          </div>
+        )}
+
         {/* Message Template */}
         <div className="space-y-1">
           <Label>Message Template</Label>
