@@ -33,6 +33,7 @@ export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
   raid: '{user}, {viewers}',
   hypeTrainBegin: '{level}, {total}',
   hypeTrainEnd: '{level}, {total}',
+  nthMessage: '{user}, {count}',
 };
 
 export type Transition = 'none' | 'fade' | 'slide-up' | 'slide-down';
