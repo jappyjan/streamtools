@@ -62,13 +62,15 @@ const defaultConfig: ChatConfig = {
   style: defaultStyleConfig,
 };
 
-export default function ChatConfig() {
+export default function ChatConfigPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
+  const { twitchUsername, isConnected, loading: twitchLoading } = useTwitchSettings();
   const [name, setName] = useState("New Chat");
   const [config, setConfig] = useState<ChatConfig>(defaultConfig);
+  const [channelOverride, setChannelOverride] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
