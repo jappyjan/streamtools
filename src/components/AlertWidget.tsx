@@ -57,18 +57,29 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
     const connect = () => {
       ws = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
 
+      ws.onopen = () => {
+        console.log('[AlertWidget] WebSocket connected to Twitch EventSub');
+      };
+
       ws.onmessage = async (event) => {
         const data = JSON.parse(event.data);
         const messageType = data.metadata?.message_type;
+        console.log('[AlertWidget] WS message type:', messageType);
 
         if (messageType === 'session_welcome') {
           const sessionId = data.payload.session.session_id;
+          console.log('[AlertWidget] Session welcome, registering subscriptions...', { widgetId, sessionId });
           try {
-            await supabase.functions.invoke('twitch-eventsub', {
+            const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
               body: { widget_id: widgetId, session_id: sessionId },
             });
+            if (error) {
+              console.error('[AlertWidget] EventSub invoke error:', error);
+            } else {
+              console.log('[AlertWidget] EventSub registered:', result);
+            }
           } catch (e) {
-            console.error('Failed to register EventSub:', e);
+            console.error('[AlertWidget] Failed to register EventSub:', e);
           }
         }
 
