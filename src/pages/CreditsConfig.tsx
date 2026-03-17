@@ -180,7 +180,7 @@ export default function CreditsConfig() {
   // startTwitchOAuth removed — now handled centrally in Settings page
 
   const fetchTwitchData = async () => {
-    if (!twitchConnection) return;
+    if (!isConnected) return;
     setFetchingData(true);
     try {
       const enabledTypes = widget?.config.sections.filter(s => s.enabled && s.dataType !== 'custom').map(s => s.dataType) || [];
