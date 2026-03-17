@@ -276,6 +276,20 @@ export default function BotConfig() {
     }));
   };
 
+  const updateAiTrigger = (triggerId: string, updates: Partial<AiTrigger>) => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: (prev.aiTriggers || []).map(t => t.id === triggerId ? { ...t, ...updates } : t),
+    }));
+  };
+
+  const deleteAiTrigger = (triggerId: string) => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: (prev.aiTriggers || []).filter(t => t.id !== triggerId),
+    }));
+  };
+
   const chatTriggers = config.triggers.filter((t): t is ChatTrigger => t.triggerType === 'chat');
   const intervalTriggers = config.triggers.filter((t): t is IntervalTrigger => t.triggerType === 'interval');
   const scheduledTriggers = config.triggers.filter((t): t is ScheduledTrigger => t.triggerType === 'scheduled');
