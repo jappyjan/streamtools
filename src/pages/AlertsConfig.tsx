@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Play, Radio } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
 import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
@@ -68,8 +68,18 @@ export default function AlertsConfig() {
     const data = testAlertData[activeType];
     setTestAlert(null);
     setTesting(true);
-    // Clear preview briefly so video restarts from beginning
     setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 500);
+  };
+
+  const fireLiveTestAlert = async () => {
+    if (!activeType || !id) return;
+    const data = testAlertData[activeType];
+    const alertEvent = { ...data, id: crypto.randomUUID(), timestamp: Date.now() };
+    const channel = supabase.channel(`overlay-test-${id}`);
+    await channel.subscribe();
+    await channel.send({ type: 'broadcast', event: 'test-alert', payload: alertEvent });
+    supabase.removeChannel(channel);
+    toast({ title: "Sent!", description: "Test alert sent to live overlay" });
   };
 
   const handleTestComplete = useCallback(() => {
@@ -141,6 +151,10 @@ export default function AlertsConfig() {
               <Button className="flex-1" variant="outline" onClick={fireTestAlert} disabled={!activeType || testing}>
                 <Play className="mr-2 h-4 w-4" />
                 Test {activeType ? ALERT_TYPE_LABELS[activeType] : 'Alert'}
+              </Button>
+              <Button className="flex-1" variant="secondary" onClick={fireLiveTestAlert} disabled={!activeType}>
+                <Radio className="mr-2 h-4 w-4" />
+                Test on Overlay
               </Button>
             </div>
           </div>

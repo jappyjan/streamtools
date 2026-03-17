@@ -34,6 +34,15 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
     setQueue(q => [...q, event]);
   }, [config.alertTypes]);
 
+  // Listen for broadcast test alerts
+  useEffect(() => {
+    if (!widgetId) return;
+    const channel = supabase.channel(`overlay-test-${widgetId}`).on('broadcast', { event: 'test-alert' }, (msg) => {
+      if (msg.payload) addAlert(msg.payload as AlertEvent);
+    }).subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [widgetId, addAlert]);
+
   // Connect to Twitch EventSub WebSocket
   useEffect(() => {
     if (!widgetId || !userId) return;
