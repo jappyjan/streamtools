@@ -10,7 +10,8 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, ExternalLink } from "lucide-react";
+import { useTwitchSettings } from "@/hooks/useTwitchSettings";
+import { ArrowLeft, Copy, ExternalLink, Settings } from "lucide-react";
 import TwitchChatRenderer, { type ChatStyleConfig } from "@/components/chat/TwitchChatRenderer";
 import ChatStyleControls from "@/components/chat/ChatStyleControls";
 
