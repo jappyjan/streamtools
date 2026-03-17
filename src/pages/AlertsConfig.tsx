@@ -152,6 +152,10 @@ export default function AlertsConfig() {
                 <Play className="mr-2 h-4 w-4" />
                 Test {activeType ? ALERT_TYPE_LABELS[activeType] : 'Alert'}
               </Button>
+              <Button className="flex-1" variant="secondary" onClick={fireLiveTestAlert} disabled={!activeType}>
+                <Radio className="mr-2 h-4 w-4" />
+                Test on Overlay
+              </Button>
             </div>
           </div>
         </div>
