@@ -367,13 +367,14 @@ serve(async (req) => {
 
       // --- stream.online: reset chat counts ---
       if (subType === "stream.online") {
-        console.log("Stream went online, resetting chat counts");
+        console.log("Stream went online, resetting chat counts and enabling bot");
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase
           .from("widgets")
           .update({
             config: {
               ...config,
+              streamOnline: true,
               streamSessionId: event.id || crypto.randomUUID(),
               streamChatCounts: {},
               nthMessageTriggers: nthTriggers,
@@ -386,13 +387,14 @@ serve(async (req) => {
 
       // --- stream.offline: clear session ---
       if (subType === "stream.offline") {
-        console.log("Stream went offline, clearing session");
+        console.log("Stream went offline, pausing bot");
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase
           .from("widgets")
           .update({
             config: {
               ...config,
+              streamOnline: false,
               streamSessionId: null,
               streamChatCounts: {},
               nthMessageTriggers: nthTriggers,
@@ -405,6 +407,11 @@ serve(async (req) => {
 
       // --- channel.chat.message ---
       if (subType === "channel.chat.message") {
+        // Skip all trigger processing if stream is offline (auto-pause)
+        if (config.streamOnline === false) {
+          return new Response("OK", { status: 200, headers: corsHeaders });
+        }
+
         const chatMessage = event.message?.text || "";
         const username = event.chatter_user_name || event.chatter_user_login || "";
         const broadcasterId = event.broadcaster_user_id;
