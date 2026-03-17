@@ -155,7 +155,8 @@ export default function BotConfig() {
     const saved = data.config as unknown as BotConfigType;
     const triggers = (saved?.triggers || []).map(normalizeTrigger);
     const nthMessageTriggers = (saved?.nthMessageTriggers || []).map(normalizeTrigger) as NthMessageTrigger[];
-    setConfig({ ...defaultConfig, ...saved, triggers, nthMessageTriggers });
+    const aiTriggers = (saved?.aiTriggers || []).map(normalizeAiTrigger);
+    setConfig({ ...defaultConfig, ...saved, triggers, nthMessageTriggers, aiTriggers });
     setLoading(false);
   };
 
