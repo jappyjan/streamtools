@@ -9,11 +9,13 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTwitchSettings } from "@/hooks/useTwitchSettings";
-import { ArrowLeft, Copy, ExternalLink, Settings } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Settings, CheckCircle2 } from "lucide-react";
 import TwitchChatRenderer, { type ChatStyleConfig } from "@/components/chat/TwitchChatRenderer";
 import ChatStyleControls from "@/components/chat/ChatStyleControls";
+import TwitchConnectionCard from "@/components/TwitchConnectionCard";
 
 interface ChatConfig {
   channel: string;
