@@ -590,10 +590,31 @@ serve(async (req) => {
 
         // --- Check AI triggers (with optimistic locking to debounce rapid messages) ---
         const aiTriggers: AiTrigger[] = config?.aiTriggers || [];
+        let streamContext: StreamContext | undefined;
+
         for (const trigger of aiTriggers) {
           if (!trigger.enabled || !trigger.personality) continue;
           const cooldownMs = (trigger.cooldownSeconds || 30) * 1000;
           if (trigger.lastFiredAt && now - trigger.lastFiredAt < cooldownMs) continue;
+
+          // Lazy-fetch stream context once for all AI triggers
+          if (!streamContext && connRaw) {
+            try {
+              const [clientId, , accessTokenEnc, refreshToken] = await Promise.all([
+                decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
+                decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
+              ]);
+              const connection = {
+                client_id: clientId, client_secret: await decrypt(connRaw.client_secret),
+                access_token: accessTokenEnc, refresh_token: refreshToken,
+                token_expires_at: connRaw.token_expires_at,
+              };
+              const accessToken = await refreshTokenIfNeeded(supabase, widget.user_id, connection);
+              streamContext = await fetchStreamContext(broadcasterId, clientId, accessToken);
+            } catch (e) {
+              console.error("Failed to fetch stream context:", e);
+            }
+          }
 
           // Optimistic lock: set lastFiredAt NOW before the AI call so concurrent
           // webhook invocations see the cooldown and skip instead of double-firing.
@@ -612,6 +633,7 @@ serve(async (req) => {
             historySlice,
             username,
             chatMessage,
+            streamContext,
           );
 
           if (aiResponse && connRaw) {
