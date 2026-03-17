@@ -62,7 +62,8 @@ export default function AlertsConfig() {
 
   const fireTestAlert = (type: AlertType) => {
     const data = testAlertData[type];
-    setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() });
+    setTestAlert(null);
+    setTimeout(() => setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() }), 10);
   };
 
   const handleTestComplete = useCallback(() => setTestAlert(null), []);
