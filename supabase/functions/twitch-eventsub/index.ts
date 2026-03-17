@@ -73,8 +73,19 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
   try {
-    const { widget_id, session_id } = await req.json();
-    if (!widget_id || !session_id) throw new Error('Missing widget_id or session_id');
+    let body: any;
+    try {
+      body = await req.json();
+    } catch {
+      // Empty body (health check) — return silently
+      return new Response(JSON.stringify({ status: 'ok' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    const { widget_id, session_id } = body;
+    if (!widget_id || !session_id) {
+      console.warn('Missing widget_id or session_id in body:', JSON.stringify(body));
+      return new Response(JSON.stringify({ error: 'Missing widget_id or session_id' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+    console.log('EventSub registration request received:', { widget_id, session_id });
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
