@@ -44,6 +44,7 @@ export interface AlertTypeConfig {
   soundUrl: string;
   duration: number; // seconds
   transition: Transition;
+  mediaGap: number; // px between media and text, default 8
 }
 
 export interface AlertsConfig {
@@ -87,6 +88,7 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     soundUrl: '',
     duration: 5,
     transition: 'fade',
+    mediaGap: 8,
   };
 }
 

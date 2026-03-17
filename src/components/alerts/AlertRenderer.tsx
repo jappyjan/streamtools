@@ -57,15 +57,18 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
     ? (phase === 'enter' ? -30 : phase === 'exit' ? 30 : 0)
     : 0;
 
+  const gap = tc.mediaGap ?? 8;
+
   return (
     <div
-      className="absolute inset-0 flex flex-col items-center justify-center p-4"
+      className="absolute inset-0 flex items-center justify-center p-4"
       style={{
         opacity,
         transform: `translateY(${ty}px)`,
         transition: transition === 'none' ? 'none' : 'opacity 0.4s ease, transform 0.4s ease',
       }}
     >
+      <div className="flex flex-col items-center" style={{ gap: `${gap}px` }}>
       {hasVideo && (
         <video
           src={tc.videoUrl}
@@ -83,11 +86,12 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
         />
       )}
       <p
-        className="mt-2 px-4 py-2 text-center text-white font-bold text-lg"
+        className="px-4 py-2 text-center text-white font-bold text-lg"
         style={{ textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}
       >
         {message}
       </p>
+      </div>
     </div>
   );
 }

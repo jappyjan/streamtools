@@ -163,6 +163,12 @@ function AlertTypeSection({
           )}
         </div>
 
+        {/* Media Gap */}
+        <div className="space-y-1">
+          <Label>Media / Text Gap: {typeConfig.mediaGap ?? 8}px</Label>
+          <Slider value={[typeConfig.mediaGap ?? 8]} onValueChange={([v]) => onChange({ ...typeConfig, mediaGap: v })} min={0} max={60} step={2} />
+        </div>
+
         {/* Duration */}
         <div className="space-y-1">
           <Label>Duration: {typeConfig.duration}s</Label>
