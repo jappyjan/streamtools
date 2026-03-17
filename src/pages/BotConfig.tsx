@@ -10,8 +10,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle } from "lucide-react";
+import { useTwitchSettings } from "@/hooks/useTwitchSettings";
+import TwitchConnectionCard from "@/components/TwitchConnectionCard";
+import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert } from "lucide-react";
 
 interface BotTrigger {
   id: string;
@@ -52,7 +55,8 @@ export default function BotConfig() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
-
+  const [showReauthDialog, setShowReauthDialog] = useState(false);
+  const twitchSettings = useTwitchSettings();
   useEffect(() => {
     if (!user) { navigate("/auth"); return; }
     fetchWidget();
@@ -146,7 +150,11 @@ export default function BotConfig() {
       // Re-fetch widget to get the updated config with webhook secret etc.
       fetchWidget();
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Error", description: err.message || "Failed to toggle bot" });
+      const msg = err.message || "Failed to toggle bot";
+      if (msg.includes("missing proper authorization") || msg.includes("subscription missing")) {
+        setShowReauthDialog(true);
+      }
+      toast({ variant: "destructive", title: "Error", description: msg });
     }
     setToggling(false);
   };
@@ -321,22 +329,30 @@ export default function BotConfig() {
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Required Scopes</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-muted-foreground space-y-2">
-                <p>Your Twitch app needs these OAuth scopes:</p>
-                <ul className="list-disc list-inside space-y-1">
-                  <li><code className="bg-muted px-1 rounded">user:read:chat</code></li>
-                  <li><code className="bg-muted px-1 rounded">user:write:chat</code></li>
-                </ul>
-                <p className="text-xs mt-2">If the bot fails to start, you may need to re-authorize with these scopes in Settings.</p>
-              </CardContent>
-            </Card>
           </div>
         </div>
       </main>
+
+      <Dialog open={showReauthDialog} onOpenChange={setShowReauthDialog}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ShieldAlert className="h-5 w-5 text-destructive" />
+              Re-authorization Required
+            </DialogTitle>
+            <DialogDescription>
+              Your Twitch connection is missing the <code className="bg-muted px-1 rounded text-xs">user:read:chat</code> and <code className="bg-muted px-1 rounded text-xs">user:write:chat</code> scopes needed for the bot. Please disconnect and reconnect your Twitch account below to grant the required permissions.
+            </DialogDescription>
+          </DialogHeader>
+          <TwitchConnectionCard
+            twitchUsername={twitchSettings.twitchUsername}
+            isConnected={twitchSettings.isConnected}
+            onDisconnected={() => {
+              twitchSettings.refetch();
+            }}
+          />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
