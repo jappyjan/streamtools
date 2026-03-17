@@ -294,6 +294,7 @@ export default function BotConfig() {
   const intervalTriggers = config.triggers.filter((t): t is IntervalTrigger => t.triggerType === 'interval');
   const scheduledTriggers = config.triggers.filter((t): t is ScheduledTrigger => t.triggerType === 'scheduled');
   const nthMessageTriggers = config.nthMessageTriggers || [];
+  const aiTriggers = config.aiTriggers || [];
 
   const parseInvokeErrorMessage = async (err: any): Promise<string> => {
     const fallback = err?.message || "Failed to toggle bot";
