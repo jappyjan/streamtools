@@ -153,11 +153,7 @@ export default function ChatConfigPage() {
             <Button variant="ghost" onClick={() => navigate("/dashboard")}>
               <ArrowLeft className="mr-2 h-4 w-4" />Back
             </Button>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="text-xl font-bold w-64"
-            />
+            <h1 className="text-xl font-bold">{name}</h1>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" onClick={copyOverlayUrl}>
