@@ -159,21 +159,21 @@ function AlertTypeSection({
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, videoUrl: url, imageUrl: '' });
+    if (url) onChange({ ...typeConfig, videoUrl: url, videoName: file.name, imageUrl: '', imageName: '' });
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, imageUrl: url });
+    if (url) onChange({ ...typeConfig, imageUrl: url, imageName: file.name });
   };
 
   const handleSoundUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, soundUrl: url });
+    if (url) onChange({ ...typeConfig, soundUrl: url, soundName: file.name });
   };
 
   const updateMessageStyle = (ms: MessageStyle) => onChange({ ...typeConfig, messageStyle: ms });
@@ -208,8 +208,8 @@ function AlertTypeSection({
           <Label className="flex items-center gap-1"><Video className="h-3 w-3" /> Video</Label>
           {typeConfig.videoUrl ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.videoUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, videoUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.videoName || typeConfig.videoUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, videoUrl: '', videoName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
@@ -225,8 +225,8 @@ function AlertTypeSection({
           {typeConfig.imageUrl && !hasVideo ? (
             <div className="flex items-center gap-2">
               <img src={typeConfig.imageUrl} alt="" className="h-10 w-10 rounded object-cover" />
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.imageUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, imageUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.imageName || typeConfig.imageUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, imageUrl: '', imageName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
@@ -257,8 +257,8 @@ function AlertTypeSection({
           </Label>
           {typeConfig.soundUrl && !(hasVideo && typeConfig.useVideoSound) ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.soundUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, soundUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.soundName || typeConfig.soundUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, soundUrl: '', soundName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
