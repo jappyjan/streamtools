@@ -57,9 +57,11 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
     ? (phase === 'enter' ? -30 : phase === 'exit' ? 30 : 0)
     : 0;
 
+  const gap = tc.mediaGap ?? 8;
+
   return (
     <div
-      className="absolute inset-0 flex flex-col items-center justify-center p-4"
+      className="absolute inset-0 flex items-center justify-center p-4"
       style={{
         opacity,
         transform: `translateY(${ty}px)`,
