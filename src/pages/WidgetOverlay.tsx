@@ -73,6 +73,8 @@ export default function WidgetOverlay() {
         return <ChatWidget config={widget.config} />;
       case 'alerts':
         return <AlertWidget config={widget.config as any} widgetId={id} userId={widget.user_id} />;
+      case 'bot':
+        return null;
       default:
         return <TimerWidget config={widget.config} />;
     }
