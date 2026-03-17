@@ -201,6 +201,9 @@ export default function Dashboard() {
                    <DropdownMenuItem onClick={createAlertsWidget}>
                      <Bell className="mr-2 h-4 w-4" />Alerts
                    </DropdownMenuItem>
+                   <DropdownMenuItem onClick={createBotWidget}>
+                     <Bot className="mr-2 h-4 w-4" />Bot
+                   </DropdownMenuItem>
                  </DropdownMenuContent>
                </DropdownMenu>
             </CardContent>
