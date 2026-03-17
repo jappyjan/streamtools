@@ -799,6 +799,7 @@ export default function BotConfig() {
                 <p><strong>Interval triggers</strong> — auto-send messages every X minutes while the bot is active</p>
                 <p><strong>Scheduled triggers</strong> — send messages at specific times on selected days</p>
                 <p><strong>Nth message triggers</strong> — react when a user sends their Nth message in the current stream (e.g. greet first-time chatters)</p>
+                <p><strong>AI triggers</strong> — an AI bot with a custom personality that autonomously decides when to respond and what to say</p>
                 <p className="pt-2">Save your config and start the bot. It runs server-side — no need to keep this page open.</p>
               </CardContent>
             </Card>
