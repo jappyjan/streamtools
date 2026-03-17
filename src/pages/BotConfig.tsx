@@ -101,17 +101,20 @@ function normalizeTrigger(t: any): BotTrigger {
 interface BotConfigType {
   triggers: BotTrigger[];
   nthMessageTriggers?: NthMessageTrigger[];
+  aiTriggers?: AiTrigger[];
   botActive?: boolean;
   eventsubSubscriptionId?: string | null;
   eventsubSubscriptionIds?: string[];
   webhookSecret?: string | null;
   streamSessionId?: string | null;
   streamChatCounts?: Record<string, number>;
+  recentChatHistory?: { user: string; message: string; timestamp: number }[];
 }
 
 const defaultConfig: BotConfigType = {
   triggers: [],
   nthMessageTriggers: [],
+  aiTriggers: [],
   botActive: false,
 };
 
