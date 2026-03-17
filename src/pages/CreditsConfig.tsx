@@ -177,17 +177,7 @@ export default function CreditsConfig() {
     toast({ title: "Copied!", description: "Overlay URL copied to clipboard" });
   };
 
-  const startTwitchOAuth = () => {
-    if (!clientId || !clientSecret) {
-      toast({ variant: "destructive", title: "Error", description: "Please enter your Twitch Client ID and Secret" });
-      return;
-    }
-    sessionStorage.setItem('twitch_client_id', clientId);
-    sessionStorage.setItem('twitch_client_secret', clientSecret);
-    const redirectUri = `${window.location.origin}/twitch-callback`;
-    const scopes = ['channel:read:subscriptions', 'moderator:read:followers', 'moderator:read:chatters', 'bits:read', 'moderation:read', 'channel:read:vips'].join(' ');
-    window.location.href = `https://id.twitch.tv/oauth2/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes)}`;
-  };
+  // startTwitchOAuth removed — now handled centrally in Settings page
 
   const fetchTwitchData = async () => {
     if (!twitchConnection) return;
