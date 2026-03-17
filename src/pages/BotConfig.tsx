@@ -815,13 +815,64 @@ export default function BotConfig() {
                 )}
 
                 {config.botActive && (
-                  <div className="rounded-md bg-muted/50 border border-border p-3 text-xs text-muted-foreground space-y-1">
-                    <p className="font-medium text-foreground flex items-center gap-1.5">
-                      <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-                      Auto-pause when offline
-                    </p>
-                    <p>The bot automatically pauses all triggers (chat, timed, AI) when your stream goes offline and resumes when you go live. If triggers aren't firing during testing, make sure your stream is active.</p>
-                  </div>
+                  <>
+                    <div className="rounded-md bg-muted/50 border border-border p-3 text-xs text-muted-foreground space-y-1">
+                      <p className="font-medium text-foreground flex items-center gap-1.5">
+                        <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
+                        Auto-pause when offline
+                      </p>
+                      <p>The bot automatically pauses all triggers (chat, timed, AI) when your stream goes offline and resumes when you go live.</p>
+                    </div>
+
+                    {(() => {
+                      const testActive = config.testModeUntil && new Date(config.testModeUntil).getTime() > Date.now();
+                      const streamIsOffline = config.streamOnline === false;
+                      return (
+                        <div className="space-y-2">
+                          {testActive ? (
+                            <div className="rounded-md bg-amber-500/10 border border-amber-500/30 p-3 text-xs space-y-2">
+                              <p className="font-medium text-amber-500 flex items-center gap-1.5">
+                                <FlaskConical className="h-3.5 w-3.5" />
+                                Test mode active
+                              </p>
+                              <p className="text-muted-foreground">
+                                Triggers will fire even while offline until {new Date(config.testModeUntil!).toLocaleTimeString()}.
+                              </p>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="w-full"
+                                onClick={async () => {
+                                  const newConfig = { ...config, testModeUntil: null };
+                                  setConfig(newConfig);
+                                  await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                                  toast({ title: "Test mode disabled" });
+                                }}
+                              >
+                                Stop Test Mode
+                              </Button>
+                            </div>
+                          ) : streamIsOffline ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full gap-1.5"
+                              onClick={async () => {
+                                const until = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+                                const newConfig = { ...config, testModeUntil: until };
+                                setConfig(newConfig);
+                                await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                                toast({ title: "Test mode enabled", description: "Triggers will fire for 10 minutes even while offline" });
+                              }}
+                            >
+                              <FlaskConical className="h-3.5 w-3.5" />
+                              Enable Test Mode (10 min)
+                            </Button>
+                          ) : null}
+                        </div>
+                      );
+                    })()}
+                  </>
                 )}
               </CardContent>
             </Card>
