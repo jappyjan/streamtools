@@ -97,7 +97,24 @@ serve(async (req) => {
     ]);
 
     const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
-    const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+    const userAccessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+
+    // Get an app access token (required for webhook EventSub subscriptions)
+    const appTokenRes = await fetch('https://id.twitch.tv/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        grant_type: 'client_credentials',
+      }),
+    });
+    if (!appTokenRes.ok) {
+      const errText = await appTokenRes.text();
+      throw new Error('Failed to get app access token: ' + errText);
+    }
+    const appTokenData = await appTokenRes.json();
+    const appAccessToken = appTokenData.access_token;
 
     const config = widget.config as any;
 
@@ -106,11 +123,11 @@ serve(async (req) => {
       const webhookSecret = generateWebhookSecret();
       const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget_id}`;
 
-      // Create EventSub subscription for channel.chat.message
+      // Create EventSub subscription for channel.chat.message (requires app access token)
       const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
+          'Authorization': `Bearer ${appAccessToken}`,
           'Client-Id': clientId,
           'Content-Type': 'application/json',
         },
@@ -159,7 +176,7 @@ serve(async (req) => {
         const res = await fetch(`https://api.twitch.tv/helix/eventsub/subscriptions?id=${subscriptionId}`, {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${accessToken}`,
+            'Authorization': `Bearer ${appAccessToken}`,
             'Client-Id': clientId,
           },
         });
