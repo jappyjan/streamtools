@@ -113,6 +113,8 @@ interface BotConfigType {
   streamSessionId?: string | null;
   streamChatCounts?: Record<string, number>;
   recentChatHistory?: { user: string; message: string; timestamp: number }[];
+  testModeUntil?: string | null;
+  streamOnline?: boolean;
 }
 
 const defaultConfig: BotConfigType = {
