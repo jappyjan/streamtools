@@ -78,10 +78,10 @@ export default function AlertsConfig() {
   }, []);
 
   const previewAlert = useMemo<AlertEvent | null>(() => {
-    if (!activeType) return null;
+    if (!activeType || testing) return null;
     const data = testAlertData[activeType];
-    return { ...data, id: 'preview-static', timestamp: Date.now() };
-  }, [activeType]);
+    return { ...data, id: `preview-${Date.now()}`, timestamp: Date.now() };
+  }, [activeType, testing]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
 
