@@ -17,7 +17,8 @@ function formatMessage(template: string, alert: AlertEvent): string {
     .replace('{message}', alert.message || '')
     .replace('{months}', String(alert.months ?? 0))
     .replace('{level}', String(alert.level ?? 0))
-    .replace('{total}', String(alert.total ?? 0));
+    .replace('{total}', String(alert.total ?? 0))
+    .replace('{count}', String(alert.count ?? 0));
 }
 
 export default function AlertRenderer({ alert, config, onComplete, preview }: AlertRendererProps) {

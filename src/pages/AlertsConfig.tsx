@@ -22,6 +22,7 @@ const testAlertData: Record<AlertType, Omit<AlertEvent, 'id' | 'timestamp'>> = {
   raid: { type: 'raid', username: 'RaidLeader', viewers: 150 },
   hypeTrainBegin: { type: 'hypeTrainBegin', username: '', level: 1, total: 500 },
   hypeTrainEnd: { type: 'hypeTrainEnd', username: '', level: 3, total: 2500 },
+  nthMessage: { type: 'nthMessage', username: 'FirstTimer', count: 1 },
 };
 
 export default function AlertsConfig() {
