@@ -84,6 +84,7 @@ export interface AlertTypeConfig {
   mediaDelay: number;   // ms, default 0
   soundDelay: number;   // ms, default 0
   messageDelay: number; // ms, default 0
+  messageNumber?: number; // for nthMessage: fire on Nth message (default 1)
 }
 
 export interface AlertsConfig {
