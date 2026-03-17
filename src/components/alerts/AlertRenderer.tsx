@@ -52,14 +52,14 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
 
   useEffect(() => {
     if (!tc) { onComplete(); return; }
-    const enterTimer = requestAnimationFrame(() => setPhase('show'));
+    const enterTimer = setTimeout(() => setPhase('show'), 50);
     const exitTimer = setTimeout(() => setPhase('exit'), duration - 400);
     const doneTimer = setTimeout(() => {
       setPhase('done');
       onComplete();
     }, duration);
     return () => {
-      cancelAnimationFrame(enterTimer);
+      clearTimeout(enterTimer);
       clearTimeout(exitTimer);
       clearTimeout(doneTimer);
     };
@@ -82,7 +82,7 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
     : { ...transitionEnter[transition], ...transitionActive };
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
+    <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
       <div className="flex flex-col items-center max-w-[90vw]" style={style}>
         {hasVideo && (
           <video src={tc.videoUrl} autoPlay muted={!tc.useVideoSound} playsInline className="max-h-[60vh] max-w-full rounded-lg" />
