@@ -15,6 +15,9 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
   const [queue, setQueue] = useState<AlertEvent[]>([]);
   const [current, setCurrent] = useState<AlertEvent | null>(null);
   const processingRef = useRef(false);
+  const chatCountsRef = useRef<Record<string, number>>({});
+  const configRef = useRef(config);
+  configRef.current = config;
 
   // Process alert queue
   useEffect(() => {
@@ -29,10 +32,10 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
   const handleAlertComplete = useCallback(() => setCurrent(null), []);
 
   const addAlert = useCallback((event: AlertEvent) => {
-    const typeConfig = config.alertTypes[event.type];
+    const typeConfig = configRef.current.alertTypes[event.type];
     if (!typeConfig?.enabled) return;
     setQueue(q => [...q, event]);
-  }, [config.alertTypes]);
+  }, []);
 
   // Listen for broadcast test alerts
   useEffect(() => {
@@ -104,6 +107,36 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
             case 'channel.hype_train.end':
               alertEvent = { id: crypto.randomUUID(), type: 'hypeTrainEnd', username: '', level: p.level, total: p.total, timestamp: Date.now() };
               break;
+
+            // Stream session tracking for nth message
+            case 'stream.online':
+              console.log('Stream online — resetting chat counts');
+              chatCountsRef.current = {};
+              break;
+            case 'stream.offline':
+              console.log('Stream offline — clearing chat counts');
+              chatCountsRef.current = {};
+              break;
+
+            // Chat message: track counts and fire nth message alerts
+            case 'channel.chat.message': {
+              const chatterUserId = p.chatter_user_id;
+              const chatterName = p.chatter_user_name || p.chatter_user_login || '';
+              chatCountsRef.current[chatterUserId] = (chatCountsRef.current[chatterUserId] || 0) + 1;
+              const count = chatCountsRef.current[chatterUserId];
+
+              const nthConfig = configRef.current.alertTypes.nthMessage;
+              if (nthConfig?.enabled && count === (nthConfig.messageNumber ?? 1)) {
+                alertEvent = {
+                  id: crypto.randomUUID(),
+                  type: 'nthMessage',
+                  username: chatterName,
+                  count,
+                  timestamp: Date.now(),
+                };
+              }
+              break;
+            }
           }
 
           if (alertEvent) addAlert(alertEvent);
