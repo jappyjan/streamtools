@@ -130,6 +130,9 @@ serve(async (req) => {
         const data = await res.json();
         if (res.ok) {
           results.push({ type: eventType.type, status: 'created' });
+        } else if (res.status === 403) {
+          console.warn(`Skipping ${eventType.type}: missing required scope — user needs to reconnect Twitch with additional permissions`);
+          results.push({ type: eventType.type, status: 'skipped', reason: 'missing scope — reconnect Twitch with required permissions' });
         } else {
           console.error(`Failed to create ${eventType.type}:`, data);
           results.push({ type: eventType.type, status: 'error', error: data.message || data.error });
