@@ -7,6 +7,7 @@ export const ALERT_TYPES = [
   'raid',
   'hypeTrainBegin',
   'hypeTrainEnd',
+  'nthMessage',
 ] as const;
 
 export type AlertType = (typeof ALERT_TYPES)[number];
