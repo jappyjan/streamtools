@@ -9,11 +9,13 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTwitchSettings } from "@/hooks/useTwitchSettings";
-import { ArrowLeft, Copy, ExternalLink, Settings } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Settings, CheckCircle2 } from "lucide-react";
 import TwitchChatRenderer, { type ChatStyleConfig } from "@/components/chat/TwitchChatRenderer";
 import ChatStyleControls from "@/components/chat/ChatStyleControls";
+import TwitchConnectionCard from "@/components/TwitchConnectionCard";
 
 interface ChatConfig {
   channel: string;
@@ -67,10 +69,10 @@ export default function ChatConfigPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
-  const { twitchUsername, isConnected, loading: twitchLoading } = useTwitchSettings();
+  const { twitchUsername, isConnected, loading: twitchLoading, refetch: refetchTwitch } = useTwitchSettings();
   const [name, setName] = useState("New Chat");
   const [config, setConfig] = useState<ChatConfig>(defaultConfig);
-  const [channelOverride, setChannelOverride] = useState("");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -103,10 +105,7 @@ export default function ChatConfigPage() {
       ...savedConfig,
       style: { ...defaultStyleConfig, ...(savedConfig?.style || {}) }
     });
-    // If the widget has a channel override saved, use it
-    if (savedConfig?.channel && savedConfig.channel !== '') {
-      setChannelOverride(savedConfig.channel);
-    }
+    // Channel is now resolved from user_settings, no override needed
     setLoading(false);
   };
 
@@ -188,45 +187,42 @@ export default function ChatConfigPage() {
               <TabsContent value="channel" className="space-y-4 mt-4">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Channel Settings</CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                      Channel
+                      {isConnected && twitchUsername && <CheckCircle2 className="h-4 w-4 text-green-500" />}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {isConnected && twitchUsername ? (
-                      <div className="space-y-2">
-                        <p className="text-sm text-muted-foreground">
-                          Using your Twitch channel: <span className="font-medium text-foreground">{twitchUsername}</span>
-                        </p>
-                        <div className="space-y-2">
-                          <Label>Channel Override (optional)</Label>
-                          <Input
-                            value={channelOverride}
-                            onChange={(e) => {
-                              const val = e.target.value.toLowerCase().trim();
-                              setChannelOverride(val);
-                              setConfig({ ...config, channel: val });
-                            }}
-                            placeholder="Leave empty to use your channel"
-                          />
-                          <p className="text-xs text-muted-foreground">
-                            Override to display a different channel's chat
-                          </p>
-                        </div>
-                      </div>
+                      <p className="text-sm">
+                        Displaying chat for: <span className="font-semibold text-foreground">{twitchUsername}</span>
+                      </p>
                     ) : (
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          <Label>Twitch Channel</Label>
-                          <Input
-                            value={config.channel}
-                            onChange={(e) => setConfig({ ...config, channel: e.target.value.toLowerCase().trim() })}
-                            placeholder="Enter channel name (e.g., shroud)"
-                          />
-                        </div>
-                        <Button variant="outline" size="sm" onClick={() => navigate("/settings")}>
-                          <Settings className="mr-2 h-4 w-4" />Connect Twitch in Settings
-                        </Button>
-                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        You need to connect your Twitch account to display chat. Set up your account in the settings below.
+                      </p>
                     )}
+                    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                          <Settings className="mr-2 h-4 w-4" />
+                          {isConnected ? "Twitch Settings" : "Connect Twitch Account"}
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                          <DialogTitle>Twitch Settings</DialogTitle>
+                        </DialogHeader>
+                        <TwitchConnectionCard
+                          twitchUsername={twitchUsername}
+                          isConnected={isConnected}
+                          onDisconnected={() => {
+                            refetchTwitch();
+                            setSettingsOpen(false);
+                          }}
+                        />
+                      </DialogContent>
+                    </Dialog>
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -328,7 +324,7 @@ export default function ChatConfigPage() {
                     }}
                   >
                     <TwitchChatRenderer
-                      channel={channelOverride || config.channel || twitchUsername || ''}
+                      channel={config.channel || twitchUsername || ''}
                       style={config.style}
                       containerWidth={Math.min(config.width, 380)}
                       containerHeight={480}
