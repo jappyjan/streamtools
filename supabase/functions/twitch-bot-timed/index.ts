@@ -235,7 +235,7 @@ This is a heartbeat check. Decide: should you say something to keep the chat ali
         tool_choice: 'auto',
       }),
     });
-    if (!response.ok) { console.error('AI heartbeat error:', response.status); return null; }
+    if (!response.ok) { console.error('AI heartbeat error:', response.status, await response.text()); return null; }
     const data = await response.json();
     const toolCall = data.choices?.[0]?.message?.tool_calls?.[0];
     if (!toolCall || toolCall.function?.name !== 'send_message') return null;
