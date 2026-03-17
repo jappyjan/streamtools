@@ -80,7 +80,7 @@ export default function WidgetOverlay() {
     }
   };
 
-  const isFullscreen = widget.type === 'scene' || widget.type === 'chat' || widget.type === 'alerts';
+  const isFullscreen = widget.type === 'scene' || widget.type === 'chat' || widget.type === 'alerts' || widget.type === 'bot';
 
   return (
     <div className={isFullscreen ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>
