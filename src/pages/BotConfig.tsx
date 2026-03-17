@@ -248,6 +248,7 @@ export default function BotConfig() {
         instructions: 'Only respond to about 20% of messages. Never be truly mean or hurtful. Make jokes about the streamer occasionally. If someone asks a genuine question, be helpful.',
         cooldownSeconds: 30,
         historySize: 20,
+        heartbeatMinutes: 0,
       }],
     }));
   };
