@@ -187,45 +187,42 @@ export default function ChatConfigPage() {
               <TabsContent value="channel" className="space-y-4 mt-4">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Channel Settings</CardTitle>
+                    <CardTitle className="flex items-center gap-2">
+                      Channel
+                      {isConnected && twitchUsername && <CheckCircle2 className="h-4 w-4 text-green-500" />}
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {isConnected && twitchUsername ? (
-                      <div className="space-y-2">
-                        <p className="text-sm text-muted-foreground">
-                          Using your Twitch channel: <span className="font-medium text-foreground">{twitchUsername}</span>
-                        </p>
-                        <div className="space-y-2">
-                          <Label>Channel Override (optional)</Label>
-                          <Input
-                            value={channelOverride}
-                            onChange={(e) => {
-                              const val = e.target.value.toLowerCase().trim();
-                              setChannelOverride(val);
-                              setConfig({ ...config, channel: val });
-                            }}
-                            placeholder="Leave empty to use your channel"
-                          />
-                          <p className="text-xs text-muted-foreground">
-                            Override to display a different channel's chat
-                          </p>
-                        </div>
-                      </div>
+                      <p className="text-sm">
+                        Displaying chat for: <span className="font-semibold text-foreground">{twitchUsername}</span>
+                      </p>
                     ) : (
-                      <div className="space-y-3">
-                        <div className="space-y-2">
-                          <Label>Twitch Channel</Label>
-                          <Input
-                            value={config.channel}
-                            onChange={(e) => setConfig({ ...config, channel: e.target.value.toLowerCase().trim() })}
-                            placeholder="Enter channel name (e.g., shroud)"
-                          />
-                        </div>
-                        <Button variant="outline" size="sm" onClick={() => navigate("/settings")}>
-                          <Settings className="mr-2 h-4 w-4" />Connect Twitch in Settings
-                        </Button>
-                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        You need to connect your Twitch account to display chat. Set up your account in the settings below.
+                      </p>
                     )}
+                    <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+                      <DialogTrigger asChild>
+                        <Button variant="outline" size="sm">
+                          <Settings className="mr-2 h-4 w-4" />
+                          {isConnected ? "Twitch Settings" : "Connect Twitch Account"}
+                        </Button>
+                      </DialogTrigger>
+                      <DialogContent className="sm:max-w-lg">
+                        <DialogHeader>
+                          <DialogTitle>Twitch Settings</DialogTitle>
+                        </DialogHeader>
+                        <TwitchConnectionCard
+                          twitchUsername={twitchUsername}
+                          isConnected={isConnected}
+                          onDisconnected={() => {
+                            refetchTwitch();
+                            setSettingsOpen(false);
+                          }}
+                        />
+                      </DialogContent>
+                    </Dialog>
                   </CardContent>
                 </Card>
               </TabsContent>
