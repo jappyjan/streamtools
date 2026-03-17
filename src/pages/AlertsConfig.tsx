@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Play, Radio } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
 import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
