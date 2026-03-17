@@ -416,12 +416,19 @@ serve(async (req) => {
         }
         configUpdated = true;
 
-        // --- Check AI triggers ---
+        // --- Check AI triggers (with optimistic locking to debounce rapid messages) ---
         const aiTriggers: AiTrigger[] = config?.aiTriggers || [];
         for (const trigger of aiTriggers) {
           if (!trigger.enabled || !trigger.personality) continue;
           const cooldownMs = (trigger.cooldownSeconds || 30) * 1000;
           if (trigger.lastFiredAt && (now - trigger.lastFiredAt) < cooldownMs) continue;
+
+          // Optimistic lock: set lastFiredAt NOW before the AI call so concurrent
+          // webhook invocations see the cooldown and skip instead of double-firing.
+          trigger.lastFiredAt = now;
+          await supabase.from('widgets').update({
+            config: { ...config, aiTriggers, recentChatHistory },
+          }).eq('id', widgetId);
 
           const historySlice = recentChatHistory.slice(-(trigger.historySize || 20));
           const aiResponse = await callAiForResponse(
@@ -434,8 +441,10 @@ serve(async (req) => {
 
           if (aiResponse && connRaw) {
             await sendChatMessage(supabase, widget.user_id, broadcasterId, connRaw.twitch_user_id, connRaw, aiResponse);
-            trigger.lastFiredAt = now;
             console.log(`AI trigger fired: "${aiResponse}"`);
+          } else {
+            // AI chose not to respond — reset lastFiredAt so cooldown doesn't block next real attempt
+            trigger.lastFiredAt = now - cooldownMs;
           }
         }
 
