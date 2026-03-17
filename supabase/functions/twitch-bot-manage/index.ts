@@ -60,6 +60,38 @@ function generateWebhookSecret(): string {
   return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function createEventSubSubscription(
+  appAccessToken: string, clientId: string, type: string, version: string,
+  condition: Record<string, string>, webhookUrl: string, webhookSecret: string
+): Promise<string> {
+  const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${appAccessToken}`,
+      'Client-Id': clientId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ type, version, condition, transport: { method: 'webhook', callback: webhookUrl, secret: webhookSecret } }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    console.error(`Failed to create EventSub subscription (${type}):`, data);
+    throw new Error(data.message || `Failed to create EventSub subscription: ${type}`);
+  }
+  return data.data?.[0]?.id;
+}
+
+async function deleteEventSubSubscription(appAccessToken: string, clientId: string, subscriptionId: string) {
+  const res = await fetch(`https://api.twitch.tv/helix/eventsub/subscriptions?id=${subscriptionId}`, {
+    method: 'DELETE',
+    headers: { 'Authorization': `Bearer ${appAccessToken}`, 'Client-Id': clientId },
+  });
+  await res.text();
+  if (!res.ok && res.status !== 404) {
+    console.error('Failed to delete EventSub subscription:', subscriptionId);
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
 
@@ -68,7 +100,6 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
 
-    // Authenticate the user
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) throw new Error('Unauthorized');
 
@@ -80,14 +111,11 @@ serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { action, widget_id } = await req.json();
-
     if (!widget_id) throw new Error('Missing widget_id');
 
-    // Verify widget ownership
     const { data: widget, error: widgetError } = await supabase.from('widgets').select('*').eq('id', widget_id).eq('user_id', userId).single();
     if (widgetError || !widget) throw new Error('Widget not found or not owned by user');
 
-    // Get Twitch connection
     const { data: connRaw } = await supabase.from('twitch_connections').select('*').eq('user_id', userId).single();
     if (!connRaw) throw new Error('No Twitch connection found. Please connect your Twitch account in Settings.');
 
@@ -97,102 +125,71 @@ serve(async (req) => {
     ]);
 
     const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
-    const userAccessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+    await refreshTokenIfNeeded(supabase, userId, connection);
 
-    // Get an app access token (required for webhook EventSub subscriptions)
+    // Get app access token
     const appTokenRes = await fetch('https://id.twitch.tv/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: clientId,
-        client_secret: clientSecret,
-        grant_type: 'client_credentials',
-      }),
+      body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: 'client_credentials' }),
     });
-    if (!appTokenRes.ok) {
-      const errText = await appTokenRes.text();
-      throw new Error('Failed to get app access token: ' + errText);
-    }
-    const appTokenData = await appTokenRes.json();
-    const appAccessToken = appTokenData.access_token;
+    if (!appTokenRes.ok) throw new Error('Failed to get app access token: ' + await appTokenRes.text());
+    const appAccessToken = (await appTokenRes.json()).access_token;
 
     const config = widget.config as any;
+    const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget_id}`;
 
     if (action === 'start') {
-      // Generate a webhook secret for this widget
       const webhookSecret = generateWebhookSecret();
-      const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget_id}`;
+      const broadcasterId = connRaw.twitch_user_id;
 
-      // Create EventSub subscription for channel.chat.message (requires app access token)
-      const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${appAccessToken}`,
-          'Client-Id': clientId,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          type: 'channel.chat.message',
-          version: '1',
-          condition: {
-            broadcaster_user_id: connRaw.twitch_user_id,
-            user_id: connRaw.twitch_user_id,
-          },
-          transport: {
-            method: 'webhook',
-            callback: webhookUrl,
-            secret: webhookSecret,
-          },
-        }),
-      });
+      // Create all three EventSub subscriptions in parallel
+      const [chatSubId, onlineSubId, offlineSubId] = await Promise.all([
+        createEventSubSubscription(appAccessToken, clientId, 'channel.chat.message', '1',
+          { broadcaster_user_id: broadcasterId, user_id: broadcasterId }, webhookUrl, webhookSecret),
+        createEventSubSubscription(appAccessToken, clientId, 'stream.online', '1',
+          { broadcaster_user_id: broadcasterId }, webhookUrl, webhookSecret),
+        createEventSubSubscription(appAccessToken, clientId, 'stream.offline', '1',
+          { broadcaster_user_id: broadcasterId }, webhookUrl, webhookSecret),
+      ]);
 
-      const data = await res.json();
-      if (!res.ok) {
-        console.error('Failed to create EventSub subscription:', data);
-        throw new Error(data.message || 'Failed to create EventSub subscription');
-      }
-
-      const subscriptionId = data.data?.[0]?.id;
-
-      // Update widget config with webhook secret and subscription ID
       await supabase.from('widgets').update({
         config: {
           ...config,
           webhookSecret,
-          eventsubSubscriptionId: subscriptionId,
+          eventsubSubscriptionIds: [chatSubId, onlineSubId, offlineSubId],
+          // Keep legacy field for backward compat
+          eventsubSubscriptionId: chatSubId,
           botActive: true,
+          // Reset stream tracking on start
+          streamChatCounts: {},
+          streamSessionId: null,
         },
       }).eq('id', widget_id);
 
-      return new Response(JSON.stringify({ status: 'started', subscriptionId }), {
+      return new Response(JSON.stringify({ status: 'started', subscriptionId: chatSubId }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
 
     } else if (action === 'stop') {
-      const subscriptionId = config?.eventsubSubscriptionId;
-
-      if (subscriptionId) {
-        // Delete the EventSub subscription
-        const res = await fetch(`https://api.twitch.tv/helix/eventsub/subscriptions?id=${subscriptionId}`, {
-          method: 'DELETE',
-          headers: {
-            'Authorization': `Bearer ${appAccessToken}`,
-            'Client-Id': clientId,
-          },
-        });
-        await res.text(); // consume body
-        if (!res.ok && res.status !== 404) {
-          console.error('Failed to delete EventSub subscription');
-        }
+      // Delete all subscriptions
+      const subIds: string[] = config?.eventsubSubscriptionIds || [];
+      // Also try legacy single ID
+      if (config?.eventsubSubscriptionId && !subIds.includes(config.eventsubSubscriptionId)) {
+        subIds.push(config.eventsubSubscriptionId);
       }
 
-      // Update widget config
+      await Promise.all(subIds.filter(Boolean).map(id => deleteEventSubSubscription(appAccessToken, clientId, id)));
+
       await supabase.from('widgets').update({
         config: {
           ...config,
           webhookSecret: null,
           eventsubSubscriptionId: null,
+          eventsubSubscriptionIds: [],
           botActive: false,
+          streamChatCounts: {},
+          streamSessionId: null,
         },
       }).eq('id', widget_id);
 
