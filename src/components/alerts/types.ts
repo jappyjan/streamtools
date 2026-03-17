@@ -102,6 +102,7 @@ export interface AlertEvent {
   months?: number;
   level?: number;
   total?: number;
+  count?: number; // for nthMessage: the user's message count
   timestamp: number;
 }
 
