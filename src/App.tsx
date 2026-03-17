@@ -13,6 +13,7 @@ import CreditsConfig from "./pages/CreditsConfig";
 import SceneConfig from "./pages/SceneConfig";
 import ChatConfig from "./pages/ChatConfig";
 import AlertsConfig from "./pages/AlertsConfig";
+import BotConfig from "./pages/BotConfig";
 import TwitchCallback from "./pages/TwitchCallback";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
