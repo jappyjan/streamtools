@@ -176,7 +176,7 @@ serve(async (req) => {
         const res = await fetch(`https://api.twitch.tv/helix/eventsub/subscriptions?id=${subscriptionId}`, {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${accessToken}`,
+            'Authorization': `Bearer ${appAccessToken}`,
             'Client-Id': clientId,
           },
         });
