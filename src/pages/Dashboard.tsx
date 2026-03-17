@@ -102,13 +102,18 @@ export default function Dashboard() {
 
   const createAlertsWidget = async () => {
     const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, 
-      name: "New Alerts", 
-      type: "alerts", 
-      config: {} 
+      user_id: user?.id, name: "New Alerts", type: "alerts", config: {} 
     }).select().single();
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/alerts/${data.id}`); }
+  };
+
+  const createBotWidget = async () => {
+    const { data, error } = await supabase.from("widgets").insert({ 
+      user_id: user?.id, name: "New Bot", type: "bot", config: { triggers: [], botActive: false } 
+    }).select().single();
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
+    else { navigate(`/bot/${data.id}`); }
   };
 
   const deleteWidget = async (id: string) => {
