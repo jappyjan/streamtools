@@ -1,124 +1,88 @@
 
 
-# Stream Alerts Widget
+# Central Settings for Twitch & Shared Config
 
-## Overview
+## Current State
 
-A new "Alerts" widget type that displays animated notifications when Twitch events occur (follows, subscriptions, cheers/bits, raids, gift subs). Each alert type has fully configurable visuals, animations, sounds, and effects like confetti, particles, and screen shake.
+- Twitch credentials (client_id, client_secret, tokens) are stored in `twitch_connections` table per user
+- Twitch connection UI (entering client ID/secret, OAuth flow, disconnect) lives **only** in `CreditsConfig.tsx`
+- Chat widget stores channel name per-widget in its config JSON
+- No central "settings" page exists — users can't set their Twitch username once and reuse it
 
-## How It Works
+## Design
 
-### Receiving Twitch Events
+### New Database Table: `user_settings`
 
-Twitch provides **EventSub via WebSocket** -- the overlay connects directly to `wss://eventsub.wss.twitch.tv/ws` from the browser. When connected, Twitch sends a welcome message with a session ID. The overlay then subscribes to event types (follow, subscribe, cheer, raid) through the Twitch API.
+A **public-safe** settings table for non-sensitive data (twitch username, display preferences):
 
-Since the overlay is a public URL (no logged-in user), we need a **backend function** to:
-1. Look up the widget's `user_id`
-2. Decrypt their stored Twitch credentials
-3. Return a fresh access token + client ID to the overlay
-4. Create EventSub subscriptions on behalf of the user
-
-### New Edge Function: `twitch-eventsub`
-
-This function will:
-- Accept a widget ID and WebSocket session ID
-- Look up the widget owner's Twitch connection (reusing the existing encryption/decryption pattern from `twitch-data`)
-- Auto-refresh the token if expiring
-- Create EventSub subscriptions for the configured alert types using the Twitch Helix API
-- Return the broadcaster info needed for the overlay
-
-### Alert Types Supported
-
-| Alert Type | Twitch EventSub | Data Shown |
-|---|---|---|
-| New Follower | `channel.follow` | Username |
-| Subscription | `channel.subscribe` | Username, tier (1/2/3) |
-| Gift Subs | `channel.subscription.gift` | Gifter, amount, tier |
-| Bits/Cheer | `channel.cheer` | Username, bits amount, message |
-| Raid | `channel.raid` | Raider name, viewer count |
-
-## Configurable Options
-
-### Per Alert Type
-- Enable/disable each alert type individually
-- Custom message template (e.g., "{user} just followed!")
-- Custom alert image (upload via existing scene-images bucket)
-- Alert duration (how long it stays on screen)
-- Custom sound URL (optional)
-
-### Visual Style (Global)
-- Font family (sans/serif/mono/custom)
-- Font size for username and message
-- Text colors (primary, secondary)
-- Text shadow and glow effects
-- Background color, opacity, border radius
-- Alert box width/height
-
-### Animations (Global with per-type overrides)
-- **Entrance**: fade-in, slide-from-top, slide-from-bottom, scale-bounce, flip, zoom-spin
-- **Exit**: fade-out, slide-out, scale-down
-- **Animation duration** (100ms - 2000ms)
-- **Alert position** on screen (top-center, center, bottom-center, or custom)
-
-### Effects
-- **Confetti**: Toggle on/off, customize colors, particle count, duration, style (cannon, rain, fireworks)
-- **Screen shake**: Toggle, intensity, duration
-- **Glow/pulse**: Pulsing border glow effect around the alert box
-- **Particle burst**: Stars/hearts/sparkles radiating from alert
-
-## New Files
-
-### Components
-- `src/components/AlertWidget.tsx` -- Main alert overlay widget; manages the EventSub WebSocket connection, alert queue, and renders alerts one at a time
-- `src/components/alerts/AlertRenderer.tsx` -- Renders a single alert with entrance/exit animations based on config
-- `src/components/alerts/ConfettiEffect.tsx` -- Canvas-based confetti particle system (no external dependencies)
-- `src/components/alerts/ParticleEffect.tsx` -- Canvas-based particle burst effect (stars, hearts, sparkles)
-- `src/components/alerts/AlertStyleControls.tsx` -- Configuration UI with collapsible panels for each setting group
-
-### Pages
-- `src/pages/AlertsConfig.tsx` -- Configuration page (following pattern of ChatConfig/SceneConfig) with live preview, test alert button, and all style controls
-
-### Edge Function
-- `supabase/functions/twitch-eventsub/index.ts` -- Creates EventSub subscriptions and returns auth credentials for WebSocket connection
-
-## Modified Files
-
-- `src/App.tsx` -- Add `/alerts/:id` route
-- `src/pages/Dashboard.tsx` -- Add "Alerts" to the New Widget dropdown with a `Bell` icon, handle navigation to `/alerts/:id`
-- `src/pages/WidgetOverlay.tsx` -- Import and render `AlertWidget` for type `'alerts'`, set fullscreen mode
-
-## Technical Details
-
-### EventSub WebSocket Flow (in AlertWidget)
-
-```text
-1. Overlay loads -> fetches widget config from DB
-2. Overlay connects to wss://eventsub.wss.twitch.tv/ws
-3. Receives welcome message with session_id
-4. Calls twitch-eventsub edge function with widget_id + session_id
-5. Edge function creates EventSub subscriptions via Twitch API
-6. Twitch sends events through the WebSocket
-7. Overlay parses events and queues alerts
-8. Alerts display one at a time with configured animations
+```sql
+CREATE TABLE public.user_settings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
+  twitch_username text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- RLS: users can CRUD their own row
+-- Trigger: auto-update updated_at
 ```
 
-### Confetti Implementation
+The existing `twitch_connections` table stays for **sensitive** credential storage (encrypted tokens, client_id, client_secret). No changes needed there.
 
-Pure canvas-based particle system -- no external libraries. Creates particles with randomized:
-- Position, velocity, rotation
-- Colors (configurable palette or random rainbow)
-- Gravity and air resistance for realistic falling
-- Multiple styles: classic rectangles, circles, stars
+### New Settings Page (`/settings`)
 
-### Alert Queue
+A central page with sections:
+1. **Twitch Account** — set/view twitch username, connect/disconnect Twitch OAuth (move the connection UI from CreditsConfig here)
+2. Shows connection status (connected as X, or not connected)
 
-Alerts are queued and displayed one at a time. Each alert shows for its configured duration, then exits with the exit animation before the next one appears. If alerts stack up, they play sequentially.
+### Refactoring
 
-### Test Alert Button
+1. **`CreditsConfig.tsx`**: Remove the entire "Twitch Connection" card (client ID/secret inputs, connect button, disconnect button). Replace with a link/banner: "Configure Twitch in Settings" if not connected, or show "Connected as {username}" with a link to settings.
 
-The config page includes a "Test Alert" button for each type that simulates a fake event so users can preview their styling without needing a live Twitch event.
+2. **`ChatConfig.tsx`**: Remove the manual channel name input. Auto-populate from `user_settings.twitch_username`. Show a note like "Channel set from your Twitch settings" with a link to `/settings`. Keep an optional override field if the user wants to display a different channel's chat.
 
-### Twitch OAuth Scopes
+3. **`Dashboard.tsx`**: Add a Settings button/link in the header (gear icon → `/settings`).
 
-EventSub for these events requires specific scopes. The existing OAuth flow may need the user to re-authenticate with additional scopes if they weren't originally granted. The `channel.follow` subscription requires `moderator:read:followers`. Subscriptions need `channel:read:subscriptions`. Bits need `bits:read`. The config page will show which scopes are needed and prompt reconnection if necessary.
+4. **`TwitchCallback.tsx`**: After successful OAuth, also upsert `user_settings.twitch_username` with the returned username.
+
+5. **`App.tsx`**: Add `/settings` route.
+
+6. **Chat widget default config**: Remove `channel: ''` from widget config defaults. The chat renderer will receive the channel from settings context or as a prop resolved from settings.
+
+### Data Flow
+
+```text
+user_settings (public-safe)        twitch_connections (encrypted secrets)
+├── twitch_username                ├── client_id (encrypted)
+└── user_id                        ├── client_secret (encrypted)
+                                   ├── access_token (encrypted)
+                                   ├── refresh_token (encrypted)
+                                   └── twitch_user_id
+```
+
+Widgets reference the user's twitch_username from `user_settings` instead of storing it per-widget. The chat widget config can optionally override the channel.
+
+### New Hook: `useTwitchSettings`
+
+A shared hook that fetches both `user_settings` and `twitch_connections` (just username + connection status) for the current user. Used by CreditsConfig, ChatConfig, and the new Settings page.
+
+### Migration
+
+One migration:
+- Create `user_settings` table with RLS
+- Add `updated_at` trigger
+- Backfill from existing `twitch_connections` data (copy `twitch_username` into `user_settings`)
+
+### Files Changed
+
+| File | Action |
+|------|--------|
+| Migration SQL | Create `user_settings` table, RLS, trigger, backfill |
+| `src/pages/Settings.tsx` | **New** — central settings page |
+| `src/hooks/useTwitchSettings.ts` | **New** — shared hook |
+| `src/pages/Dashboard.tsx` | Add Settings link in header |
+| `src/pages/CreditsConfig.tsx` | Remove Twitch connection UI, use hook |
+| `src/pages/ChatConfig.tsx` | Auto-populate channel from settings |
+| `src/pages/TwitchCallback.tsx` | Also upsert `user_settings` |
+| `src/App.tsx` | Add `/settings` route |
 
