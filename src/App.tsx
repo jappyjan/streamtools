@@ -14,6 +14,7 @@ import SceneConfig from "./pages/SceneConfig";
 import ChatConfig from "./pages/ChatConfig";
 import AlertsConfig from "./pages/AlertsConfig";
 import TwitchCallback from "./pages/TwitchCallback";
+import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
