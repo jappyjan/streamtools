@@ -159,11 +159,12 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (e) => {
+        console.log('[AlertWidget] WebSocket closed, code:', e.code, 'reason:', e.reason);
         reconnectTimeout = setTimeout(connect, 5000);
       };
 
-      ws.onerror = (err) => console.error('EventSub error:', err);
+      ws.onerror = (err) => console.error('[AlertWidget] WebSocket error:', err);
     };
 
     connect();
