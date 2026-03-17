@@ -78,6 +78,9 @@ export interface AlertTypeConfig {
   mediaWidth: number;  // px, default 300
   mediaHeight: number; // px, default 300
   messageStyle: MessageStyle;
+  mediaDelay: number;   // ms, default 0
+  soundDelay: number;   // ms, default 0
+  messageDelay: number; // ms, default 0
 }
 
 export interface AlertsConfig {
