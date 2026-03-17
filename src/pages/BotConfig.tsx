@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useTwitchSettings } from "@/hooks/useTwitchSettings";
 import TwitchConnectionCard from "@/components/TwitchConnectionCard";
-import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash } from "lucide-react";
 
 // --- Trigger Types ---
 
@@ -35,7 +35,7 @@ interface IntervalTrigger {
   triggerType: 'interval';
   enabled: boolean;
   response: string;
-  intervalMinutes: number; // send every X minutes
+  intervalMinutes: number;
   lastFiredAt?: number;
 }
 
@@ -46,31 +46,47 @@ interface ScheduledTrigger {
   triggerType: 'scheduled';
   enabled: boolean;
   response: string;
-  days: string[]; // e.g. ['Mon', 'Wed', 'Fri']
-  time: string; // HH:MM in 24h format
-  timezone: string; // e.g. 'UTC'
-  lastFiredAt?: string; // ISO date string of last fire
+  days: string[];
+  time: string;
+  timezone: string;
+  lastFiredAt?: string;
 }
 
-type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger;
+interface NthMessageTrigger {
+  id: string;
+  triggerType: 'nthMessage';
+  enabled: boolean;
+  response: string;
+  messageNumber: number;
+  cooldownPerUser: boolean;
+}
 
-// Legacy support: triggers without triggerType are chat triggers
+type BotTrigger = ChatTrigger | IntervalTrigger | ScheduledTrigger | NthMessageTrigger;
+
 function normalizeTrigger(t: any): BotTrigger {
   if (!t.triggerType || t.triggerType === 'chat') {
     return { ...t, triggerType: 'chat' as const };
   }
+  if (t.triggerType === 'nthMessage') {
+    return { ...t, triggerType: 'nthMessage' as const, messageNumber: t.messageNumber || 1, cooldownPerUser: t.cooldownPerUser !== false };
+  }
   return t;
 }
 
-interface BotConfig {
+interface BotConfigType {
   triggers: BotTrigger[];
+  nthMessageTriggers?: NthMessageTrigger[];
   botActive?: boolean;
   eventsubSubscriptionId?: string | null;
+  eventsubSubscriptionIds?: string[];
   webhookSecret?: string | null;
+  streamSessionId?: string | null;
+  streamChatCounts?: Record<string, number>;
 }
 
-const defaultConfig: BotConfig = {
+const defaultConfig: BotConfigType = {
   triggers: [],
+  nthMessageTriggers: [],
   botActive: false,
 };
 
@@ -88,7 +104,7 @@ export default function BotConfig() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [name, setName] = useState("New Bot");
-  const [config, setConfig] = useState<BotConfig>(defaultConfig);
+  const [config, setConfig] = useState<BotConfigType>(defaultConfig);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
@@ -108,9 +124,10 @@ export default function BotConfig() {
       return;
     }
     setName(data.name);
-    const saved = data.config as unknown as BotConfig;
+    const saved = data.config as unknown as BotConfigType;
     const triggers = (saved?.triggers || []).map(normalizeTrigger);
-    setConfig({ ...defaultConfig, ...saved, triggers });
+    const nthMessageTriggers = (saved?.nthMessageTriggers || []).map(normalizeTrigger) as NthMessageTrigger[];
+    setConfig({ ...defaultConfig, ...saved, triggers, nthMessageTriggers });
     setLoading(false);
   };
 
@@ -173,10 +190,31 @@ export default function BotConfig() {
     }));
   };
 
+  const addNthMessageTrigger = () => {
+    setConfig(prev => ({
+      ...prev,
+      nthMessageTriggers: [...(prev.nthMessageTriggers || []), {
+        id: crypto.randomUUID(),
+        triggerType: 'nthMessage' as const,
+        enabled: true,
+        response: 'Welcome {user}! 🎉',
+        messageNumber: 1,
+        cooldownPerUser: true,
+      }],
+    }));
+  };
+
   const updateTrigger = (triggerId: string, updates: Partial<BotTrigger>) => {
     setConfig(prev => ({
       ...prev,
       triggers: prev.triggers.map(t => t.id === triggerId ? { ...t, ...updates } as BotTrigger : t),
+    }));
+  };
+
+  const updateNthTrigger = (triggerId: string, updates: Partial<NthMessageTrigger>) => {
+    setConfig(prev => ({
+      ...prev,
+      nthMessageTriggers: (prev.nthMessageTriggers || []).map(t => t.id === triggerId ? { ...t, ...updates } : t),
     }));
   };
 
@@ -187,9 +225,17 @@ export default function BotConfig() {
     }));
   };
 
+  const deleteNthTrigger = (triggerId: string) => {
+    setConfig(prev => ({
+      ...prev,
+      nthMessageTriggers: (prev.nthMessageTriggers || []).filter(t => t.id !== triggerId),
+    }));
+  };
+
   const chatTriggers = config.triggers.filter((t): t is ChatTrigger => t.triggerType === 'chat');
   const intervalTriggers = config.triggers.filter((t): t is IntervalTrigger => t.triggerType === 'interval');
   const scheduledTriggers = config.triggers.filter((t): t is ScheduledTrigger => t.triggerType === 'scheduled');
+  const nthMessageTriggers = config.nthMessageTriggers || [];
 
   const parseInvokeErrorMessage = async (err: any): Promise<string> => {
     const fallback = err?.message || "Failed to toggle bot";
@@ -249,7 +295,7 @@ export default function BotConfig() {
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><p className="text-muted-foreground">Loading...</p></div>;
 
-  const hasTriggers = config.triggers.length > 0;
+  const hasTriggers = config.triggers.length > 0 || nthMessageTriggers.length > 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -281,6 +327,9 @@ export default function BotConfig() {
                   </TabsTrigger>
                   <TabsTrigger value="scheduled" className="gap-1.5">
                     <Calendar className="h-3.5 w-3.5" />Scheduled ({scheduledTriggers.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="nthMessage" className="gap-1.5">
+                    <Hash className="h-3.5 w-3.5" />Nth Msg ({nthMessageTriggers.length})
                   </TabsTrigger>
                 </TabsList>
               </div>
@@ -491,6 +540,73 @@ export default function BotConfig() {
                   </Card>
                 ))}
               </TabsContent>
+
+              {/* Nth Message Triggers */}
+              <TabsContent value="nthMessage" className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <p className="text-sm text-muted-foreground">React when a user sends their Nth message in the current stream</p>
+                  <Button onClick={addNthMessageTrigger} size="sm"><Plus className="mr-2 h-4 w-4" />Add Nth Message Trigger</Button>
+                </div>
+
+                {nthMessageTriggers.length === 0 && (
+                  <Card>
+                    <CardContent className="py-12 text-center">
+                      <Hash className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                      <p className="text-muted-foreground mb-4">No Nth message triggers yet. Greet users on their first message or celebrate milestones!</p>
+                      <Button onClick={addNthMessageTrigger}><Plus className="mr-2 h-4 w-4" />Add Nth Message Trigger</Button>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {nthMessageTriggers.map((trigger) => (
+                  <Card key={trigger.id} className={!trigger.enabled ? 'opacity-60' : ''}>
+                    <CardContent className="pt-6 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Switch checked={trigger.enabled} onCheckedChange={(checked) => updateNthTrigger(trigger.id, { enabled: checked })} />
+                          <Badge variant={trigger.enabled ? 'default' : 'secondary'}>{trigger.enabled ? 'Active' : 'Disabled'}</Badge>
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={() => deleteNthTrigger(trigger.id)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Message Number</Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            value={trigger.messageNumber}
+                            onChange={(e) => updateNthTrigger(trigger.id, { messageNumber: Math.max(1, parseInt(e.target.value) || 1) })}
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Fire when a user sends their {trigger.messageNumber === 1 ? '1st' : trigger.messageNumber === 2 ? '2nd' : trigger.messageNumber === 3 ? '3rd' : `${trigger.messageNumber}th`} message this stream
+                          </p>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Once Per User</Label>
+                          <div className="flex items-center gap-2 pt-2">
+                            <Switch checked={trigger.cooldownPerUser} onCheckedChange={(checked) => updateNthTrigger(trigger.id, { cooldownPerUser: checked })} />
+                            <span className="text-sm text-muted-foreground">{trigger.cooldownPerUser ? 'Only once per user per stream' : 'Every time they hit this count'}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Response</Label>
+                        <Textarea
+                          placeholder="Welcome {user}! 🎉 (message #{count})"
+                          value={trigger.response}
+                          onChange={(e) => updateNthTrigger(trigger.id, { response: e.target.value })}
+                          rows={2}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Placeholders: <code className="bg-muted px-1 rounded">{'{user}'}</code> = sender's name, <code className="bg-muted px-1 rounded">{'{count}'}</code> = message count
+                        </p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </TabsContent>
             </Tabs>
           </div>
 
@@ -539,6 +655,7 @@ export default function BotConfig() {
                 <p><strong>Chat triggers</strong> — respond to messages matching a pattern</p>
                 <p><strong>Interval triggers</strong> — auto-send messages every X minutes while the bot is active</p>
                 <p><strong>Scheduled triggers</strong> — send messages at specific times on selected days</p>
+                <p><strong>Nth message triggers</strong> — react when a user sends their Nth message in the current stream (e.g. greet first-time chatters)</p>
                 <p className="pt-2">Save your config and start the bot. It runs server-side — no need to keep this page open.</p>
               </CardContent>
             </Card>

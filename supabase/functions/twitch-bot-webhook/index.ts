@@ -6,7 +6,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Encryption utilities (same pattern as twitch-data)
 async function getEncryptionKey(): Promise<CryptoKey> {
   const keyString = Deno.env.get('TOKEN_ENCRYPTION_KEY');
   if (!keyString) throw new Error('TOKEN_ENCRYPTION_KEY not configured');
@@ -56,17 +55,14 @@ async function refreshTokenIfNeeded(supabase: any, userId: string, connection: a
   return connection.access_token;
 }
 
-// HMAC-SHA256 verification for Twitch EventSub webhooks
 async function verifyTwitchSignature(req: Request, body: string, secret: string): Promise<boolean> {
   const messageId = req.headers.get('Twitch-Eventsub-Message-Id') || '';
   const timestamp = req.headers.get('Twitch-Eventsub-Message-Timestamp') || '';
   const expectedSig = req.headers.get('Twitch-Eventsub-Message-Signature') || '';
-
   const message = messageId + timestamp + body;
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
   const computedSig = 'sha256=' + Array.from(new Uint8Array(signature)).map(b => b.toString(16).padStart(2, '0')).join('');
-
   return computedSig === expectedSig;
 }
 
@@ -78,35 +74,74 @@ interface BotTrigger {
   response: string;
   cooldown: number;
   lastFiredAt?: number;
+  triggerType?: string;
+}
+
+interface NthMessageTrigger {
+  id: string;
+  triggerType: 'nthMessage';
+  enabled: boolean;
+  response: string;
+  messageNumber: number;
+  cooldownPerUser: boolean;
+  firedUsers?: string[]; // track which users already triggered this in current session
 }
 
 function matchesTrigger(message: string, trigger: BotTrigger): boolean {
   if (!trigger.enabled || !trigger.pattern) return false;
-
   try {
     switch (trigger.matchType) {
-      case 'exact':
-        return message === trigger.pattern;
-      case 'contains':
-        return message.includes(trigger.pattern);
-      case 'startsWith':
-        return message.startsWith(trigger.pattern);
-      case 'regex':
-        return new RegExp(trigger.pattern).test(message);
-      case 'caseInsensitive':
-        return message.toLowerCase().includes(trigger.pattern.toLowerCase());
-      default:
-        return false;
+      case 'exact': return message === trigger.pattern;
+      case 'contains': return message.includes(trigger.pattern);
+      case 'startsWith': return message.startsWith(trigger.pattern);
+      case 'regex': return new RegExp(trigger.pattern).test(message);
+      case 'caseInsensitive': return message.toLowerCase().includes(trigger.pattern.toLowerCase());
+      default: return false;
     }
-  } catch {
-    return false;
-  }
+  } catch { return false; }
 }
 
-function buildResponse(template: string, username: string, message: string): string {
-  return template
+function buildResponse(template: string, username: string, message: string, count?: number): string {
+  let result = template
     .replace(/\{user\}/g, username)
     .replace(/\{message\}/g, message);
+  if (count !== undefined) {
+    result = result.replace(/\{count\}/g, String(count));
+  }
+  return result;
+}
+
+async function sendChatMessage(
+  supabase: any, userId: string, broadcasterId: string, twitchUserId: string,
+  connRaw: any, message: string
+): Promise<void> {
+  const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
+    decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
+    decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
+  ]);
+  const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
+  const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+
+  const sendRes = await fetch('https://api.twitch.tv/helix/chat/messages', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${accessToken}`,
+      'Client-Id': clientId,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      broadcaster_id: broadcasterId,
+      sender_id: twitchUserId,
+      message: `🤖 ${message}`,
+    }),
+  });
+
+  if (!sendRes.ok) {
+    console.error('Failed to send chat message:', await sendRes.text());
+  } else {
+    await sendRes.text();
+    console.log(`Bot sent: "${message}"`);
+  }
 }
 
 serve(async (req) => {
@@ -115,32 +150,21 @@ serve(async (req) => {
   try {
     const body = await req.text();
     const messageType = req.headers.get('Twitch-Eventsub-Message-Type');
-
-    // We need the widget_id from the callback URL query param
     const url = new URL(req.url);
     const widgetId = url.searchParams.get('widget_id');
-    if (!widgetId) {
-      return new Response('Missing widget_id', { status: 400, headers: corsHeaders });
-    }
+    if (!widgetId) return new Response('Missing widget_id', { status: 400, headers: corsHeaders });
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Look up widget to get webhook secret and triggers
     const { data: widget, error: widgetError } = await supabase.from('widgets').select('*').eq('id', widgetId).single();
-    if (widgetError || !widget) {
-      return new Response('Widget not found', { status: 404, headers: corsHeaders });
-    }
+    if (widgetError || !widget) return new Response('Widget not found', { status: 404, headers: corsHeaders });
 
     const config = widget.config as any;
     const webhookSecret = config?.webhookSecret;
+    if (!webhookSecret) return new Response('No webhook secret configured', { status: 400, headers: corsHeaders });
 
-    if (!webhookSecret) {
-      return new Response('No webhook secret configured', { status: 400, headers: corsHeaders });
-    }
-
-    // Verify Twitch signature
     const valid = await verifyTwitchSignature(req, body, webhookSecret);
     if (!valid) {
       console.error('Invalid Twitch signature');
@@ -152,105 +176,119 @@ serve(async (req) => {
     // Handle webhook verification challenge
     if (messageType === 'webhook_callback_verification') {
       console.log('Webhook verification challenge received');
-      return new Response(payload.challenge, {
-        status: 200,
-        headers: { 'Content-Type': 'text/plain' },
-      });
+      return new Response(payload.challenge, { status: 200, headers: { 'Content-Type': 'text/plain' } });
     }
 
     // Handle revocation
     if (messageType === 'revocation') {
       console.log('Subscription revoked:', payload.subscription?.type);
-      // Update widget config to reflect bot is stopped
       await supabase.from('widgets').update({
-        config: { ...config, botActive: false, eventsubSubscriptionId: null },
+        config: { ...config, botActive: false, eventsubSubscriptionId: null, eventsubSubscriptionIds: [] },
       }).eq('id', widgetId);
       return new Response('OK', { status: 200, headers: corsHeaders });
     }
 
-    // Handle notification (chat message)
+    // Handle notifications
     if (messageType === 'notification') {
+      const subType = payload.subscription?.type;
       const event = payload.event;
       if (!event) return new Response('OK', { status: 200, headers: corsHeaders });
 
-      const chatMessage = event.message?.text || '';
-      const username = event.chatter_user_name || event.chatter_user_login || '';
-      const broadcasterId = event.broadcaster_user_id;
-      const chatterUserId = event.chatter_user_id;
-
-      // Don't respond to the bot's own messages (prefixed with 🤖)
-      if (chatterUserId === broadcasterId && chatMessage.startsWith('🤖')) {
-        console.log('Skipping bot\'s own message to prevent loop');
+      // --- stream.online: reset chat counts ---
+      if (subType === 'stream.online') {
+        console.log('Stream went online, resetting chat counts');
+        // Reset nth message tracking and set session ID
+        const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
+        await supabase.from('widgets').update({
+          config: { ...config, streamSessionId: event.id || crypto.randomUUID(), streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+        }).eq('id', widgetId);
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
 
-      const triggers: BotTrigger[] = config?.triggers || [];
-      const now = Date.now();
-      let configUpdated = false;
+      // --- stream.offline: clear session ---
+      if (subType === 'stream.offline') {
+        console.log('Stream went offline, clearing session');
+        const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
+        await supabase.from('widgets').update({
+          config: { ...config, streamSessionId: null, streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+        }).eq('id', widgetId);
+        return new Response('OK', { status: 200, headers: corsHeaders });
+      }
 
-      for (const trigger of triggers) {
-        if (!matchesTrigger(chatMessage, trigger)) continue;
+      // --- channel.chat.message ---
+      if (subType === 'channel.chat.message') {
+        const chatMessage = event.message?.text || '';
+        const username = event.chatter_user_name || event.chatter_user_login || '';
+        const broadcasterId = event.broadcaster_user_id;
+        const chatterUserId = event.chatter_user_id;
 
-        // Check cooldown
-        if (trigger.cooldown > 0 && trigger.lastFiredAt) {
-          const elapsed = (now - trigger.lastFiredAt) / 1000;
-          if (elapsed < trigger.cooldown) continue;
+        // Don't respond to bot's own messages
+        if (chatterUserId === broadcasterId && chatMessage.startsWith('🤖')) {
+          return new Response('OK', { status: 200, headers: corsHeaders });
         }
 
-        // Build and send response
-        const responseText = buildResponse(trigger.response, username, chatMessage);
-
-        // Get Twitch credentials to send message
+        // Get connection for sending messages (fetched once, used if needed)
         const { data: connRaw } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).single();
-        if (!connRaw) {
-          console.error('No Twitch connection for user');
+
+        let configUpdated = false;
+
+        // --- Increment stream chat count for this user ---
+        const streamChatCounts: Record<string, number> = config?.streamChatCounts || {};
+        streamChatCounts[chatterUserId] = (streamChatCounts[chatterUserId] || 0) + 1;
+        const userMessageCount = streamChatCounts[chatterUserId];
+        configUpdated = true; // always save updated counts
+
+        // --- Check nth message triggers ---
+        const nthTriggers: NthMessageTrigger[] = config?.nthMessageTriggers || [];
+        for (const trigger of nthTriggers) {
+          if (!trigger.enabled) continue;
+          if (userMessageCount !== trigger.messageNumber) continue;
+
+          // Check if already fired for this user (cooldownPerUser)
+          const firedUsers: string[] = trigger.firedUsers || [];
+          if (trigger.cooldownPerUser && firedUsers.includes(chatterUserId)) continue;
+
+          const responseText = buildResponse(trigger.response, username, chatMessage, userMessageCount);
+          if (connRaw) {
+            await sendChatMessage(supabase, widget.user_id, broadcasterId, connRaw.twitch_user_id, connRaw, responseText);
+          }
+
+          if (trigger.cooldownPerUser) {
+            trigger.firedUsers = [...firedUsers, chatterUserId];
+          }
+          configUpdated = true;
+          break; // only first matching nth trigger
+        }
+
+        // --- Check regular chat triggers ---
+        const triggers: BotTrigger[] = config?.triggers || [];
+        const now = Date.now();
+        for (const trigger of triggers) {
+          if (trigger.triggerType && trigger.triggerType !== 'chat') continue;
+          if (!matchesTrigger(chatMessage, trigger)) continue;
+          if (trigger.cooldown > 0 && trigger.lastFiredAt) {
+            const elapsed = (now - trigger.lastFiredAt) / 1000;
+            if (elapsed < trigger.cooldown) continue;
+          }
+
+          const responseText = buildResponse(trigger.response, username, chatMessage);
+          if (connRaw) {
+            await sendChatMessage(supabase, widget.user_id, broadcasterId, connRaw.twitch_user_id, connRaw, responseText);
+          }
+
+          trigger.lastFiredAt = now;
+          configUpdated = true;
           break;
         }
 
-        const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
-          decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
-          decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
-        ]);
-
-        const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
-        const accessToken = await refreshTokenIfNeeded(supabase, widget.user_id, connection);
-
-        const sendRes = await fetch('https://api.twitch.tv/helix/chat/messages', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Client-Id': clientId,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            broadcaster_id: broadcasterId,
-            sender_id: connRaw.twitch_user_id,
-            message: `🤖 ${responseText}`,
-          }),
-        });
-
-        if (!sendRes.ok) {
-          const errText = await sendRes.text();
-          console.error('Failed to send chat message:', errText);
-        } else {
-          await sendRes.text();
-          console.log(`Bot responded to "${chatMessage}" with "${responseText}"`);
+        if (configUpdated) {
+          await supabase.from('widgets').update({
+            config: { ...config, triggers, streamChatCounts, nthMessageTriggers: nthTriggers },
+          }).eq('id', widgetId);
         }
 
-        // Update cooldown
-        trigger.lastFiredAt = now;
-        configUpdated = true;
-
-        // Only respond with the first matching trigger
-        break;
+        return new Response('OK', { status: 200, headers: corsHeaders });
       }
-
-      // Save updated cooldowns
-      if (configUpdated) {
-        await supabase.from('widgets').update({ config: { ...config, triggers } }).eq('id', widgetId);
-      }
-
-      return new Response('OK', { status: 200, headers: corsHeaders });
     }
 
     return new Response('OK', { status: 200, headers: corsHeaders });
