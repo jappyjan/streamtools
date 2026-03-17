@@ -210,11 +210,11 @@ export default function Dashboard() {
           </Card>
         ) : (
           <div className="space-y-8">
-            {['timer', 'credits', 'scene', 'chat', 'alerts'].filter(type => widgets.some(w => w.type === type)).map(type => (
+            {['timer', 'credits', 'scene', 'chat', 'alerts', 'bot'].filter(type => widgets.some(w => w.type === type)).map(type => (
               <div key={type}>
                 <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                  {type === 'credits' ? <Film className="h-5 w-5" /> : type === 'scene' ? <Layers className="h-5 w-5" /> : type === 'chat' ? <MessageSquare className="h-5 w-5" /> : type === 'alerts' ? <Bell className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
-                  {type.charAt(0).toUpperCase() + type.slice(1) + (type.endsWith('s') || type === 'chat' ? '' : 's')}
+                  {type === 'credits' ? <Film className="h-5 w-5" /> : type === 'scene' ? <Layers className="h-5 w-5" /> : type === 'chat' ? <MessageSquare className="h-5 w-5" /> : type === 'alerts' ? <Bell className="h-5 w-5" /> : type === 'bot' ? <Bot className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
+                  {type.charAt(0).toUpperCase() + type.slice(1) + (type.endsWith('s') || type === 'chat' || type === 'bot' ? '' : 's')}
                 </h3>
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {widgets.filter(w => w.type === type).map((widget) => (
