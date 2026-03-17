@@ -67,7 +67,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
         console.log('[AlertWidget] WS message type:', messageType);
 
         if (messageType === 'session_welcome') {
-          const sessionId = data.payload.session.session_id;
+          const sessionId = data.payload.session.id;
           console.log('[AlertWidget] Session welcome, registering subscriptions...', { widgetId, sessionId });
           try {
             const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
