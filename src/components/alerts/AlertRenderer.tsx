@@ -19,25 +19,6 @@ function formatMessage(template: string, alert: AlertEvent): string {
     .replace('{total}', String(alert.total ?? 0));
 }
 
-const transitionEnter: Record<string, React.CSSProperties> = {
-  none: { opacity: 1 },
-  fade: { opacity: 0, transition: 'opacity 0.4s ease-out' },
-  'slide-up': { opacity: 0, transform: 'translateY(40px)', transition: 'opacity 0.4s ease-out, transform 0.4s ease-out' },
-  'slide-down': { opacity: 0, transform: 'translateY(-40px)', transition: 'opacity 0.4s ease-out, transform 0.4s ease-out' },
-};
-
-const transitionActive: React.CSSProperties = {
-  opacity: 1,
-  transform: 'translateY(0)',
-};
-
-const transitionExit: Record<string, React.CSSProperties> = {
-  none: { opacity: 0 },
-  fade: { opacity: 0, transition: 'opacity 0.4s ease-in' },
-  'slide-up': { opacity: 0, transform: 'translateY(-40px)', transition: 'opacity 0.4s ease-in, transform 0.4s ease-in' },
-  'slide-down': { opacity: 0, transform: 'translateY(40px)', transition: 'opacity 0.4s ease-in, transform 0.4s ease-in' },
-};
-
 export default function AlertRenderer({ alert, config, onComplete }: AlertRendererProps) {
   const [phase, setPhase] = useState<'enter' | 'show' | 'exit' | 'done'>('enter');
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -52,17 +33,10 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
 
   useEffect(() => {
     if (!tc) { onComplete(); return; }
-    const enterTimer = setTimeout(() => setPhase('show'), 50);
-    const exitTimer = setTimeout(() => setPhase('exit'), duration - 400);
-    const doneTimer = setTimeout(() => {
-      setPhase('done');
-      onComplete();
-    }, duration);
-    return () => {
-      clearTimeout(enterTimer);
-      clearTimeout(exitTimer);
-      clearTimeout(doneTimer);
-    };
+    const t1 = setTimeout(() => setPhase('show'), 50);
+    const t2 = setTimeout(() => setPhase('exit'), duration - 400);
+    const t3 = setTimeout(() => { setPhase('done'); onComplete(); }, duration);
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [duration, onComplete, tc]);
 
   useEffect(() => {
@@ -76,33 +50,44 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
 
   if (!tc || phase === 'done') return null;
 
-  const style: React.CSSProperties =
-    phase === 'enter' ? transitionEnter[transition]
-    : phase === 'exit' ? { ...transitionActive, ...transitionExit[transition] }
-    : { ...transitionEnter[transition], ...transitionActive };
+  const opacity = phase === 'enter' || phase === 'exit' ? 0 : 1;
+  const ty = transition === 'slide-up'
+    ? (phase === 'enter' ? 30 : phase === 'exit' ? -30 : 0)
+    : transition === 'slide-down'
+    ? (phase === 'enter' ? -30 : phase === 'exit' ? 30 : 0)
+    : 0;
 
   return (
-    <div className="absolute inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
-      <div className="flex flex-col items-center max-w-[90vw]" style={style}>
-        {hasVideo && (
-          <video src={tc.videoUrl} autoPlay muted={!tc.useVideoSound} playsInline className="max-h-[60vh] max-w-full rounded-lg" />
-        )}
-        {hasImage && (
-          <img src={tc.imageUrl} alt="Alert" className="max-h-[60vh] max-w-full rounded-lg object-contain" />
-        )}
-        <div
-          className="mt-3 px-6 py-3 rounded-lg text-center"
-          style={{
-            backgroundColor: 'rgba(0,0,0,0.7)',
-            color: '#fff',
-            fontSize: '24px',
-            fontWeight: 'bold',
-            textShadow: '0 2px 8px rgba(0,0,0,0.8)',
-          }}
-        >
-          {message}
-        </div>
-      </div>
+    <div
+      className="absolute inset-0 flex flex-col items-center justify-center p-4"
+      style={{
+        opacity,
+        transform: `translateY(${ty}px)`,
+        transition: transition === 'none' ? 'none' : 'opacity 0.4s ease, transform 0.4s ease',
+      }}
+    >
+      {hasVideo && (
+        <video
+          src={tc.videoUrl}
+          autoPlay
+          muted={!tc.useVideoSound}
+          playsInline
+          className="max-w-full max-h-[70%] object-contain"
+        />
+      )}
+      {hasImage && (
+        <img
+          src={tc.imageUrl}
+          alt=""
+          className="max-w-full max-h-[70%] object-contain"
+        />
+      )}
+      <p
+        className="mt-2 px-4 py-2 text-center text-white font-bold text-lg"
+        style={{ textShadow: '0 2px 6px rgba(0,0,0,0.8)' }}
+      >
+        {message}
+      </p>
     </div>
   );
 }
