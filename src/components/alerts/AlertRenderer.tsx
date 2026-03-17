@@ -1,8 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import "./alert-animations.css";
 import type { AlertEvent, AlertsConfig, AlertTypeConfig } from "./types";
-import ConfettiEffect from "./ConfettiEffect";
-import ParticleEffect from "./ParticleEffect";
 
 interface AlertRendererProps {
   alert: AlertEvent;
@@ -10,183 +7,121 @@ interface AlertRendererProps {
   onComplete: () => void;
 }
 
-const entranceStyles: Record<string, string> = {
-  'fade-in': 'animate-[alertFadeIn_var(--anim-dur)_ease-out_forwards]',
-  'slide-from-top': 'animate-[alertSlideTop_var(--anim-dur)_ease-out_forwards]',
-  'slide-from-bottom': 'animate-[alertSlideBottom_var(--anim-dur)_ease-out_forwards]',
-  'scale-bounce': 'animate-[alertScaleBounce_var(--anim-dur)_cubic-bezier(0.34,1.56,0.64,1)_forwards]',
-  'flip': 'animate-[alertFlip_var(--anim-dur)_ease-out_forwards]',
-  'zoom-spin': 'animate-[alertZoomSpin_var(--anim-dur)_ease-out_forwards]',
-};
-
-const exitStyles: Record<string, string> = {
-  'fade-out': 'animate-[alertFadeOut_var(--anim-dur)_ease-in_forwards]',
-  'slide-out': 'animate-[alertSlideOut_var(--anim-dur)_ease-in_forwards]',
-  'scale-down': 'animate-[alertScaleDown_var(--anim-dur)_ease-in_forwards]',
-};
-
 function formatMessage(template: string, alert: AlertEvent): string {
   return template
-    .replace('{user}', alert.username)
-    .replace('{amount}', String(alert.amount || 0))
+    .replace('{user}', alert.username || '')
+    .replace('{amount}', String(alert.amount ?? 0))
     .replace('{tier}', alert.tier || '1')
-    .replace('{viewers}', String(alert.viewers || 0))
-    .replace('{message}', alert.message || '');
+    .replace('{viewers}', String(alert.viewers ?? 0))
+    .replace('{message}', alert.message || '')
+    .replace('{months}', String(alert.months ?? 0))
+    .replace('{level}', String(alert.level ?? 0))
+    .replace('{total}', String(alert.total ?? 0));
 }
 
+const transitionEnter: Record<string, React.CSSProperties> = {
+  none: { opacity: 1 },
+  fade: { opacity: 0, transition: 'opacity 0.4s ease-out' },
+  'slide-up': { opacity: 0, transform: 'translateY(40px)', transition: 'opacity 0.4s ease-out, transform 0.4s ease-out' },
+  'slide-down': { opacity: 0, transform: 'translateY(-40px)', transition: 'opacity 0.4s ease-out, transform 0.4s ease-out' },
+};
+
+const transitionActive: React.CSSProperties = {
+  opacity: 1,
+  transform: 'translateY(0)',
+};
+
+const transitionExit: Record<string, React.CSSProperties> = {
+  none: { opacity: 0 },
+  fade: { opacity: 0, transition: 'opacity 0.4s ease-in' },
+  'slide-up': { opacity: 0, transform: 'translateY(-40px)', transition: 'opacity 0.4s ease-in, transform 0.4s ease-in' },
+  'slide-down': { opacity: 0, transform: 'translateY(40px)', transition: 'opacity 0.4s ease-in, transform 0.4s ease-in' },
+};
+
 export default function AlertRenderer({ alert, config, onComplete }: AlertRendererProps) {
-  const [phase, setPhase] = useState<'enter' | 'show' | 'exit'>('enter');
-  const [showEffects, setShowEffects] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const alertTypeConfig: AlertTypeConfig = config.alertTypes[alert.type];
-  const entrance = alertTypeConfig.entranceAnimation || config.animation.entrance;
-  const exit = alertTypeConfig.exitAnimation || config.animation.exit;
-  const duration = alertTypeConfig.duration;
-  const animDur = config.animation.animationDuration;
+  const [phase, setPhase] = useState<'enter' | 'show' | 'exit' | 'done'>('enter');
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const tc = config.alertTypes[alert.type] as AlertTypeConfig | undefined;
+
+  if (!tc) {
+    onComplete();
+    return null;
+  }
+
+  const duration = tc.duration * 1000;
+  const transition = tc.transition || 'fade';
+  const hasVideo = !!tc.videoUrl;
+  const hasImage = !hasVideo && !!tc.imageUrl;
+  const playSound = !hasVideo || !tc.useVideoSound;
+  const message = formatMessage(tc.messageTemplate, alert);
 
   useEffect(() => {
-    setShowEffects(true);
-    const enterTimer = setTimeout(() => setPhase('show'), animDur);
-    const exitTimer = setTimeout(() => setPhase('exit'), duration - animDur);
-    const completeTimer = setTimeout(onComplete, duration);
-    return () => { clearTimeout(enterTimer); clearTimeout(exitTimer); clearTimeout(completeTimer); };
-  }, [animDur, duration, onComplete]);
-
-  // Screen shake
-  useEffect(() => {
-    if (!config.effects.screenShake) return;
-    const el = document.body;
-    const intensity = config.effects.screenShakeIntensity;
-    const dur = config.effects.screenShakeDuration;
-    let frame: number;
-    const start = Date.now();
-    const shake = () => {
-      const elapsed = Date.now() - start;
-      if (elapsed > dur) { el.style.transform = ''; return; }
-      const decay = 1 - elapsed / dur;
-      const x = (Math.random() - 0.5) * intensity * 2 * decay;
-      const y = (Math.random() - 0.5) * intensity * 2 * decay;
-      el.style.transform = `translate(${x}px, ${y}px)`;
-      frame = requestAnimationFrame(shake);
+    // Enter → show after a frame
+    const enterTimer = requestAnimationFrame(() => setPhase('show'));
+    const exitTimer = setTimeout(() => setPhase('exit'), duration - 400);
+    const doneTimer = setTimeout(() => {
+      setPhase('done');
+      onComplete();
+    }, duration);
+    return () => {
+      cancelAnimationFrame(enterTimer);
+      clearTimeout(exitTimer);
+      clearTimeout(doneTimer);
     };
-    frame = requestAnimationFrame(shake);
-    return () => { cancelAnimationFrame(frame); el.style.transform = ''; };
-  }, [config.effects.screenShake, config.effects.screenShakeIntensity, config.effects.screenShakeDuration]);
+  }, [duration, onComplete]);
 
   // Play sound
   useEffect(() => {
-    if (alertTypeConfig.soundUrl) {
-      const audio = new Audio(alertTypeConfig.soundUrl);
+    if (playSound && tc.soundUrl) {
+      const audio = new Audio(tc.soundUrl);
+      audioRef.current = audio;
       audio.play().catch(() => {});
+      return () => { audio.pause(); audio.currentTime = 0; };
     }
-  }, [alertTypeConfig.soundUrl]);
+  }, [playSound, tc.soundUrl]);
 
-  const { style, effects } = config;
-  const message = formatMessage(alertTypeConfig.messageTemplate, alert);
+  if (phase === 'done') return null;
 
-  const fontFamilyMap: Record<string, string> = {
-    sans: 'ui-sans-serif, system-ui, sans-serif',
-    serif: 'ui-serif, Georgia, serif',
-    mono: 'ui-monospace, monospace',
-  };
-
-  const positionClass = config.animation.position === 'top-center'
-    ? 'items-start pt-16'
-    : config.animation.position === 'bottom-center'
-    ? 'items-end pb-16'
-    : 'items-center';
-
-  const animClass = phase === 'enter'
-    ? entranceStyles[entrance] || entranceStyles['fade-in']
-    : phase === 'exit'
-    ? exitStyles[exit] || exitStyles['fade-out']
-    : '';
-
-  const glowStyle = effects.glowPulse
-    ? { boxShadow: `0 0 20px ${effects.glowColor}40, 0 0 60px ${effects.glowColor}20`, animation: 'alertGlow 1.5s ease-in-out infinite alternate' }
-    : {};
-
-  const rect = containerRef.current?.getBoundingClientRect();
+  const style: React.CSSProperties =
+    phase === 'enter' ? transitionEnter[transition]
+    : phase === 'exit' ? { ...transitionActive, ...transitionExit[transition] }
+    : { ...transitionEnter[transition], ...transitionActive };
 
   return (
-    <>
-      <ConfettiEffect
-        active={showEffects && effects.confetti}
-        colors={effects.confettiColors}
-        particleCount={effects.confettiParticleCount}
-        duration={effects.confettiDuration}
-        style={effects.confettiStyle}
-      />
-      <ParticleEffect
-        active={showEffects && effects.particleBurst}
-        type={effects.particleType}
-        count={effects.particleCount}
-        centerX={rect ? rect.x + rect.width / 2 : window.innerWidth / 2}
-        centerY={rect ? rect.y + rect.height / 2 : window.innerHeight / 2}
-      />
-
-      <div className={`fixed inset-0 flex justify-center ${positionClass} pointer-events-none`} style={{ zIndex: 9990 }}>
+    <div className="fixed inset-0 flex items-center justify-center pointer-events-none" style={{ zIndex: 9990 }}>
+      <div
+        className="flex flex-col items-center max-w-[90vw]"
+        style={style}
+      >
+        {hasVideo && (
+          <video
+            src={tc.videoUrl}
+            autoPlay
+            muted={!tc.useVideoSound}
+            playsInline
+            className="max-h-[60vh] max-w-full rounded-lg"
+          />
+        )}
+        {hasImage && (
+          <img
+            src={tc.imageUrl}
+            alt="Alert"
+            className="max-h-[60vh] max-w-full rounded-lg object-contain"
+          />
+        )}
         <div
-          ref={containerRef}
-          className={animClass}
+          className="mt-3 px-6 py-3 rounded-lg text-center"
           style={{
-            ['--anim-dur' as any]: `${animDur}ms`,
-            width: style.width,
-            maxWidth: '90vw',
-            padding: '24px',
-            borderRadius: style.borderRadius,
-            backgroundColor: `${style.backgroundColor}${Math.round(style.backgroundOpacity * 2.55).toString(16).padStart(2, '0')}`,
-            fontFamily: fontFamilyMap[style.fontFamily] || fontFamilyMap.sans,
-            textAlign: 'center',
-            ...glowStyle,
-          } as React.CSSProperties}
+            backgroundColor: 'rgba(0,0,0,0.7)',
+            color: '#fff',
+            fontSize: '24px',
+            fontWeight: 'bold',
+            textShadow: '0 2px 8px rgba(0,0,0,0.8)',
+          }}
         >
-          {alertTypeConfig.imageUrl && (
-            <img
-              src={alertTypeConfig.imageUrl}
-              alt="Alert"
-              className="mx-auto mb-4"
-              style={{ maxHeight: style.height * 0.4, maxWidth: '80%', objectFit: 'contain' }}
-            />
-          )}
-
-          <div
-            style={{
-              fontSize: style.usernameFontSize,
-              fontWeight: 'bold',
-              color: style.secondaryColor,
-              textShadow: style.textShadow ? '0 2px 8px rgba(0,0,0,0.8)' : 'none',
-              ...(style.textGlow ? { filter: `drop-shadow(0 0 8px ${style.textGlowColor})` } : {}),
-              marginBottom: 8,
-            }}
-          >
-            {alert.username}
-          </div>
-
-          <div
-            style={{
-              fontSize: style.messageFontSize,
-              color: style.primaryColor,
-              textShadow: style.textShadow ? '0 1px 4px rgba(0,0,0,0.6)' : 'none',
-            }}
-          >
-            {message}
-          </div>
-
-          {alert.message && alert.type === 'cheer' && (
-            <div
-              style={{
-                fontSize: style.messageFontSize * 0.8,
-                color: style.primaryColor,
-                opacity: 0.8,
-                marginTop: 8,
-              }}
-            >
-              "{alert.message}"
-            </div>
-          )}
+          {message}
         </div>
       </div>
-    </>
+    </div>
   );
 }

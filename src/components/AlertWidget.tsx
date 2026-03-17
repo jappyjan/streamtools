@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AlertRenderer from "./alerts/AlertRenderer";
-import type { AlertEvent, AlertsConfig, defaultAlertsConfig } from "./alerts/types";
+import type { AlertEvent, AlertsConfig } from "./alerts/types";
 
 interface AlertWidgetProps {
   config: AlertsConfig;
@@ -12,7 +12,6 @@ interface AlertWidgetProps {
 export default function AlertWidget({ config, widgetId, userId }: AlertWidgetProps) {
   const [queue, setQueue] = useState<AlertEvent[]>([]);
   const [current, setCurrent] = useState<AlertEvent | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
   const processingRef = useRef(false);
 
   // Process alert queue
@@ -25,12 +24,9 @@ export default function AlertWidget({ config, widgetId, userId }: AlertWidgetPro
     processingRef.current = false;
   }, [queue, current]);
 
-  const handleAlertComplete = useCallback(() => {
-    setCurrent(null);
-  }, []);
+  const handleAlertComplete = useCallback(() => setCurrent(null), []);
 
   const addAlert = useCallback((event: AlertEvent) => {
-    // Check if this alert type is enabled
     const typeConfig = config.alertTypes[event.type];
     if (!typeConfig?.enabled) return;
     setQueue(q => [...q, event]);
@@ -46,7 +42,6 @@ export default function AlertWidget({ config, widgetId, userId }: AlertWidgetPro
 
     const connect = () => {
       ws = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
-      wsRef.current = ws;
 
       ws.onmessage = async (event) => {
         const data = JSON.parse(event.data);
@@ -54,80 +49,49 @@ export default function AlertWidget({ config, widgetId, userId }: AlertWidgetPro
 
         if (messageType === 'session_welcome') {
           const sessionId = data.payload.session.session_id;
-          console.log('EventSub WebSocket connected, session:', sessionId);
-
-          // Register subscriptions via edge function
           try {
-            const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
+            await supabase.functions.invoke('twitch-eventsub', {
               body: { widget_id: widgetId, session_id: sessionId },
             });
-            if (error) console.error('EventSub registration error:', error);
-            else console.log('EventSub subscriptions created:', result);
           } catch (e) {
             console.error('Failed to register EventSub:', e);
           }
         }
 
         if (messageType === 'session_keepalive') {
-          // Reset keepalive timeout
           if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-          keepaliveTimeout = setTimeout(() => {
-            console.log('Keepalive timeout, reconnecting...');
-            ws?.close();
-          }, 15000);
+          keepaliveTimeout = setTimeout(() => ws?.close(), 15000);
         }
 
         if (messageType === 'notification') {
           const eventType = data.metadata.subscription_type;
-          const payload = data.payload.event;
+          const p = data.payload.event;
           let alertEvent: AlertEvent | null = null;
 
           switch (eventType) {
             case 'channel.follow':
-              alertEvent = {
-                id: crypto.randomUUID(),
-                type: 'follow',
-                username: payload.user_name,
-                timestamp: Date.now(),
-              };
+              alertEvent = { id: crypto.randomUUID(), type: 'follow', username: p.user_name, timestamp: Date.now() };
               break;
             case 'channel.subscribe':
-              alertEvent = {
-                id: crypto.randomUUID(),
-                type: 'subscription',
-                username: payload.user_name,
-                tier: payload.tier,
-                timestamp: Date.now(),
-              };
+              alertEvent = { id: crypto.randomUUID(), type: 'subscription', username: p.user_name, tier: p.tier, timestamp: Date.now() };
+              break;
+            case 'channel.subscription.message':
+              alertEvent = { id: crypto.randomUUID(), type: 'resub', username: p.user_name, tier: p.tier, months: p.cumulative_months, message: p.message?.text, timestamp: Date.now() };
               break;
             case 'channel.subscription.gift':
-              alertEvent = {
-                id: crypto.randomUUID(),
-                type: 'giftSub',
-                username: payload.user_name,
-                amount: payload.total,
-                tier: payload.tier,
-                timestamp: Date.now(),
-              };
+              alertEvent = { id: crypto.randomUUID(), type: 'giftSub', username: p.user_name, amount: p.total, tier: p.tier, timestamp: Date.now() };
               break;
             case 'channel.cheer':
-              alertEvent = {
-                id: crypto.randomUUID(),
-                type: 'cheer',
-                username: payload.user_name,
-                amount: payload.bits,
-                message: payload.message,
-                timestamp: Date.now(),
-              };
+              alertEvent = { id: crypto.randomUUID(), type: 'cheer', username: p.user_name, amount: p.bits, message: p.message, timestamp: Date.now() };
               break;
             case 'channel.raid':
-              alertEvent = {
-                id: crypto.randomUUID(),
-                type: 'raid',
-                username: payload.from_broadcaster_user_name,
-                viewers: payload.viewers,
-                timestamp: Date.now(),
-              };
+              alertEvent = { id: crypto.randomUUID(), type: 'raid', username: p.from_broadcaster_user_name, viewers: p.viewers, timestamp: Date.now() };
+              break;
+            case 'channel.hype_train.begin':
+              alertEvent = { id: crypto.randomUUID(), type: 'hypeTrainBegin', username: '', level: p.level, total: p.total, timestamp: Date.now() };
+              break;
+            case 'channel.hype_train.end':
+              alertEvent = { id: crypto.randomUUID(), type: 'hypeTrainEnd', username: '', level: p.level, total: p.total, timestamp: Date.now() };
               break;
           }
 
@@ -135,30 +99,22 @@ export default function AlertWidget({ config, widgetId, userId }: AlertWidgetPro
         }
 
         if (messageType === 'session_reconnect') {
-          const reconnectUrl = data.payload.session.reconnect_url;
-          console.log('Reconnecting to:', reconnectUrl);
           ws?.close();
-          ws = new WebSocket(reconnectUrl);
-          wsRef.current = ws;
+          ws = new WebSocket(data.payload.session.reconnect_url);
         }
       };
 
       ws.onclose = () => {
-        console.log('EventSub WebSocket closed');
-        // Reconnect after delay
         reconnectTimeout = setTimeout(connect, 5000);
       };
 
-      ws.onerror = (err) => {
-        console.error('EventSub WebSocket error:', err);
-      };
+      ws.onerror = (err) => console.error('EventSub error:', err);
     };
 
     connect();
 
     return () => {
       ws?.close();
-      wsRef.current = null;
       if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
     };
@@ -167,12 +123,7 @@ export default function AlertWidget({ config, widgetId, userId }: AlertWidgetPro
   return (
     <div className="w-full h-full">
       {current && (
-        <AlertRenderer
-          key={current.id}
-          alert={current}
-          config={config}
-          onComplete={handleAlertComplete}
-        />
+        <AlertRenderer key={current.id} alert={current} config={config} onComplete={handleAlertComplete} />
       )}
     </div>
   );

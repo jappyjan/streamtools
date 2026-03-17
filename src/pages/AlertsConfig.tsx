@@ -9,15 +9,18 @@ import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Copy, ExternalLink, Play } from "lucide-react";
 import AlertStyleControls from "@/components/alerts/AlertStyleControls";
 import AlertRenderer from "@/components/alerts/AlertRenderer";
-import type { AlertsConfig as AlertsConfigType, AlertEvent, defaultAlertsConfig } from "@/components/alerts/types";
-import { defaultAlertsConfig as defaults } from "@/components/alerts/types";
+import type { AlertsConfig as AlertsConfigType, AlertEvent, AlertType } from "@/components/alerts/types";
+import { defaultAlertsConfig, ALERT_TYPES, ALERT_TYPE_LABELS } from "@/components/alerts/types";
 
-const testAlertData: Record<string, Omit<AlertEvent, 'id' | 'timestamp'>> = {
+const testAlertData: Record<AlertType, Omit<AlertEvent, 'id' | 'timestamp'>> = {
   follow: { type: 'follow', username: 'TestUser123' },
   subscription: { type: 'subscription', username: 'SubFan99', tier: '1' },
+  resub: { type: 'resub', username: 'LoyalViewer', tier: '1', months: 12, message: 'Love this stream!' },
   giftSub: { type: 'giftSub', username: 'GenerousGifter', amount: 5, tier: '1' },
   cheer: { type: 'cheer', username: 'BitKing', amount: 500, message: 'Great stream!' },
   raid: { type: 'raid', username: 'RaidLeader', viewers: 150 },
+  hypeTrainBegin: { type: 'hypeTrainBegin', username: '', level: 1, total: 500 },
+  hypeTrainEnd: { type: 'hypeTrainEnd', username: '', level: 3, total: 2500 },
 };
 
 export default function AlertsConfig() {
@@ -26,7 +29,7 @@ export default function AlertsConfig() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [name, setName] = useState("New Alerts");
-  const [config, setConfig] = useState<AlertsConfigType>(defaults);
+  const [config, setConfig] = useState<AlertsConfigType>(defaultAlertsConfig());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testAlert, setTestAlert] = useState<AlertEvent | null>(null);
@@ -40,15 +43,17 @@ export default function AlertsConfig() {
     const { data, error } = await supabase.from("widgets").select("*").eq("id", id).eq("user_id", user?.id).single();
     if (error || !data) { toast({ variant: "destructive", title: "Error", description: "Widget not found" }); navigate("/dashboard"); return; }
     setName(data.name);
+    const defaults = defaultAlertsConfig();
     const saved = data.config as unknown as AlertsConfigType;
-    setConfig({
-      ...defaults,
-      ...saved,
-      alertTypes: { ...defaults.alertTypes, ...(saved?.alertTypes || {}) },
-      style: { ...defaults.style, ...(saved?.style || {}) },
-      animation: { ...defaults.animation, ...(saved?.animation || {}) },
-      effects: { ...defaults.effects, ...(saved?.effects || {}) },
-    });
+    if (saved?.alertTypes) {
+      const merged = { ...defaults.alertTypes };
+      for (const type of ALERT_TYPES) {
+        if (saved.alertTypes[type]) {
+          merged[type] = { ...defaults.alertTypes[type], ...saved.alertTypes[type] };
+        }
+      }
+      setConfig({ alertTypes: merged });
+    }
     setLoading(false);
   };
 
@@ -65,10 +70,9 @@ export default function AlertsConfig() {
     toast({ title: "Copied!", description: "Overlay URL copied to clipboard" });
   };
 
-  const fireTestAlert = (type: string) => {
+  const fireTestAlert = (type: AlertType) => {
     const data = testAlertData[type];
-    if (!data) return;
-    setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() } as AlertEvent);
+    setTestAlert({ ...data, id: crypto.randomUUID(), timestamp: Date.now() });
   };
 
   const handleTestComplete = useCallback(() => setTestAlert(null), []);
@@ -119,10 +123,10 @@ export default function AlertsConfig() {
               <CardHeader><CardTitle className="text-base">Test Alerts</CardTitle></CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {Object.entries(testAlertData).map(([type, data]) => (
+                  {ALERT_TYPES.map((type) => (
                     <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)} disabled={!!testAlert}>
                       <Play className="mr-1 h-3 w-3" />
-                      {type === 'follow' ? 'Follow' : type === 'subscription' ? 'Sub' : type === 'giftSub' ? 'Gift Sub' : type === 'cheer' ? 'Cheer' : 'Raid'}
+                      {ALERT_TYPE_LABELS[type]}
                     </Button>
                   ))}
                 </div>
