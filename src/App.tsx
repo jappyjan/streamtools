@@ -13,6 +13,7 @@ import CreditsConfig from "./pages/CreditsConfig";
 import SceneConfig from "./pages/SceneConfig";
 import ChatConfig from "./pages/ChatConfig";
 import AlertsConfig from "./pages/AlertsConfig";
+import BotConfig from "./pages/BotConfig";
 import TwitchCallback from "./pages/TwitchCallback";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
@@ -36,6 +37,7 @@ const App = () => (
             <Route path="/scene/:id" element={<SceneConfig />} />
             <Route path="/chat/:id" element={<ChatConfig />} />
             <Route path="/alerts/:id" element={<AlertsConfig />} />
+            <Route path="/bot/:id" element={<BotConfig />} />
             <Route path="/twitch-callback" element={<TwitchCallback />} />
             <Route path="/settings" element={<Settings />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}

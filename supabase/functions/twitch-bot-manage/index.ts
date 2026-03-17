@@ -1,0 +1,204 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+async function getEncryptionKey(): Promise<CryptoKey> {
+  const keyString = Deno.env.get('TOKEN_ENCRYPTION_KEY');
+  if (!keyString) throw new Error('TOKEN_ENCRYPTION_KEY not configured');
+  const keyData = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(keyString));
+  return crypto.subtle.importKey('raw', keyData, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function encrypt(plaintext: string): Promise<string> {
+  const key = await getEncryptionKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plaintext));
+  const combined = new Uint8Array(iv.length + encrypted.byteLength);
+  combined.set(iv, 0);
+  combined.set(new Uint8Array(encrypted), iv.length);
+  return btoa(String.fromCharCode(...combined));
+}
+
+async function decrypt(ciphertext: string): Promise<string> {
+  const key = await getEncryptionKey();
+  const combined = new Uint8Array(atob(ciphertext).split('').map(c => c.charCodeAt(0)));
+  const iv = combined.slice(0, 12);
+  const encrypted = combined.slice(12);
+  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, encrypted);
+  return new TextDecoder().decode(decrypted);
+}
+
+async function refreshTokenIfNeeded(supabase: any, userId: string, connection: any): Promise<string> {
+  const expiresAt = new Date(connection.token_expires_at);
+  if (expiresAt.getTime() - Date.now() < 5 * 60 * 1000) {
+    const res = await fetch('https://id.twitch.tv/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: connection.client_id,
+        client_secret: connection.client_secret,
+        refresh_token: connection.refresh_token,
+        grant_type: 'refresh_token',
+      }),
+    });
+    if (!res.ok) throw new Error('Failed to refresh token');
+    const tokens = await res.json();
+    const newExpiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
+    const [encAccessToken, encRefreshToken] = await Promise.all([encrypt(tokens.access_token), encrypt(tokens.refresh_token)]);
+    await supabase.from('twitch_connections').update({ access_token: encAccessToken, refresh_token: encRefreshToken, token_expires_at: newExpiresAt }).eq('user_id', userId);
+    return tokens.access_token;
+  }
+  return connection.access_token;
+}
+
+function generateWebhookSecret(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
+
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+
+    // Authenticate the user
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) throw new Error('Unauthorized');
+
+    const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claimsData, error: claimsError } = await supabaseAuth.auth.getClaims(token);
+    if (claimsError || !claimsData?.claims) throw new Error('Unauthorized');
+    const userId = claimsData.claims.sub as string;
+
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const { action, widget_id } = await req.json();
+
+    if (!widget_id) throw new Error('Missing widget_id');
+
+    // Verify widget ownership
+    const { data: widget, error: widgetError } = await supabase.from('widgets').select('*').eq('id', widget_id).eq('user_id', userId).single();
+    if (widgetError || !widget) throw new Error('Widget not found or not owned by user');
+
+    // Get Twitch connection
+    const { data: connRaw } = await supabase.from('twitch_connections').select('*').eq('user_id', userId).single();
+    if (!connRaw) throw new Error('No Twitch connection found. Please connect your Twitch account in Settings.');
+
+    const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
+      decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
+      decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
+    ]);
+
+    const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
+    const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
+
+    const config = widget.config as any;
+
+    if (action === 'start') {
+      // Generate a webhook secret for this widget
+      const webhookSecret = generateWebhookSecret();
+      const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget_id}`;
+
+      // Create EventSub subscription for channel.chat.message
+      const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Client-Id': clientId,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          type: 'channel.chat.message',
+          version: '1',
+          condition: {
+            broadcaster_user_id: connRaw.twitch_user_id,
+            user_id: connRaw.twitch_user_id,
+          },
+          transport: {
+            method: 'webhook',
+            callback: webhookUrl,
+            secret: webhookSecret,
+          },
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        console.error('Failed to create EventSub subscription:', data);
+        throw new Error(data.message || 'Failed to create EventSub subscription');
+      }
+
+      const subscriptionId = data.data?.[0]?.id;
+
+      // Update widget config with webhook secret and subscription ID
+      await supabase.from('widgets').update({
+        config: {
+          ...config,
+          webhookSecret,
+          eventsubSubscriptionId: subscriptionId,
+          botActive: true,
+        },
+      }).eq('id', widget_id);
+
+      return new Response(JSON.stringify({ status: 'started', subscriptionId }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+
+    } else if (action === 'stop') {
+      const subscriptionId = config?.eventsubSubscriptionId;
+
+      if (subscriptionId) {
+        // Delete the EventSub subscription
+        const res = await fetch(`https://api.twitch.tv/helix/eventsub/subscriptions?id=${subscriptionId}`, {
+          method: 'DELETE',
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Client-Id': clientId,
+          },
+        });
+        await res.text(); // consume body
+        if (!res.ok && res.status !== 404) {
+          console.error('Failed to delete EventSub subscription');
+        }
+      }
+
+      // Update widget config
+      await supabase.from('widgets').update({
+        config: {
+          ...config,
+          webhookSecret: null,
+          eventsubSubscriptionId: null,
+          botActive: false,
+        },
+      }).eq('id', widget_id);
+
+      return new Response(JSON.stringify({ status: 'stopped' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+
+    } else if (action === 'status') {
+      return new Response(JSON.stringify({
+        active: !!config?.botActive,
+        subscriptionId: config?.eventsubSubscriptionId || null,
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+
+    } else {
+      throw new Error('Invalid action. Use "start", "stop", or "status".');
+    }
+  } catch (error: any) {
+    console.error('Bot manage error:', error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 400,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+});

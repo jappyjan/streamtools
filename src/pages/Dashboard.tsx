@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Timer, Copy, Settings as SettingsIcon, Trash2, LogOut, Film, Plus, Layers, MessageSquare, Bell } from "lucide-react";
+import { Timer, Copy, Settings as SettingsIcon, Trash2, LogOut, Film, Plus, Layers, MessageSquare, Bell, Bot } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -102,13 +102,18 @@ export default function Dashboard() {
 
   const createAlertsWidget = async () => {
     const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, 
-      name: "New Alerts", 
-      type: "alerts", 
-      config: {} 
+      user_id: user?.id, name: "New Alerts", type: "alerts", config: {} 
     }).select().single();
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/alerts/${data.id}`); }
+  };
+
+  const createBotWidget = async () => {
+    const { data, error } = await supabase.from("widgets").insert({ 
+      user_id: user?.id, name: "New Bot", type: "bot", config: { triggers: [], botActive: false } 
+    }).select().single();
+    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
+    else { navigate(`/bot/${data.id}`); }
   };
 
   const deleteWidget = async (id: string) => {
@@ -165,6 +170,9 @@ export default function Dashboard() {
               <DropdownMenuItem onClick={createAlertsWidget}>
                 <Bell className="mr-2 h-4 w-4" />Alerts
               </DropdownMenuItem>
+              <DropdownMenuItem onClick={createBotWidget}>
+                <Bot className="mr-2 h-4 w-4" />Bot
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -193,17 +201,20 @@ export default function Dashboard() {
                    <DropdownMenuItem onClick={createAlertsWidget}>
                      <Bell className="mr-2 h-4 w-4" />Alerts
                    </DropdownMenuItem>
+                   <DropdownMenuItem onClick={createBotWidget}>
+                     <Bot className="mr-2 h-4 w-4" />Bot
+                   </DropdownMenuItem>
                  </DropdownMenuContent>
                </DropdownMenu>
             </CardContent>
           </Card>
         ) : (
           <div className="space-y-8">
-            {['timer', 'credits', 'scene', 'chat', 'alerts'].filter(type => widgets.some(w => w.type === type)).map(type => (
+            {['timer', 'credits', 'scene', 'chat', 'alerts', 'bot'].filter(type => widgets.some(w => w.type === type)).map(type => (
               <div key={type}>
                 <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
-                  {type === 'credits' ? <Film className="h-5 w-5" /> : type === 'scene' ? <Layers className="h-5 w-5" /> : type === 'chat' ? <MessageSquare className="h-5 w-5" /> : type === 'alerts' ? <Bell className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
-                  {type.charAt(0).toUpperCase() + type.slice(1) + (type.endsWith('s') || type === 'chat' ? '' : 's')}
+                  {type === 'credits' ? <Film className="h-5 w-5" /> : type === 'scene' ? <Layers className="h-5 w-5" /> : type === 'chat' ? <MessageSquare className="h-5 w-5" /> : type === 'alerts' ? <Bell className="h-5 w-5" /> : type === 'bot' ? <Bot className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
+                  {type.charAt(0).toUpperCase() + type.slice(1) + (type.endsWith('s') || type === 'chat' || type === 'bot' ? '' : 's')}
                 </h3>
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {widgets.filter(w => w.type === type).map((widget) => (
@@ -214,7 +225,7 @@ export default function Dashboard() {
                       </CardHeader>
                       <CardContent>
                         <div className="flex gap-2">
-                          <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : `/widget/${widget.id}`)}><SettingsIcon className="mr-2 h-4 w-4" />Configure</Button>
+                          <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : widget.type === 'bot' ? `/bot/${widget.id}` : `/widget/${widget.id}`)}><SettingsIcon className="mr-2 h-4 w-4" />Configure</Button>
                           <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
                           <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
                         </div>

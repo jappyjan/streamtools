@@ -73,12 +73,14 @@ export default function WidgetOverlay() {
         return <ChatWidget config={widget.config} />;
       case 'alerts':
         return <AlertWidget config={widget.config as any} widgetId={id} userId={widget.user_id} />;
+      case 'bot':
+        return null;
       default:
         return <TimerWidget config={widget.config} />;
     }
   };
 
-  const isFullscreen = widget.type === 'scene' || widget.type === 'chat' || widget.type === 'alerts';
+  const isFullscreen = widget.type === 'scene' || widget.type === 'chat' || widget.type === 'alerts' || widget.type === 'bot';
 
   return (
     <div className={isFullscreen ? 'w-full h-screen' : 'min-h-screen flex items-center justify-center p-8'}>
