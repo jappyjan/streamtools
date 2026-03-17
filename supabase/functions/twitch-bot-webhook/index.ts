@@ -293,7 +293,7 @@ Decide: should you respond? Use send_message if yes, do_nothing if not. If you r
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "google/gemini-3-flash",
+        model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
