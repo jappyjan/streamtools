@@ -353,9 +353,6 @@ export default function BotConfig() {
           />
         </DialogContent>
       </Dialog>
-          </div>
-        </div>
-      </main>
     </div>
   );
 }
