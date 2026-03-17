@@ -233,6 +233,21 @@ export default function BotConfig() {
     }));
   };
 
+  const addAiTrigger = () => {
+    setConfig(prev => ({
+      ...prev,
+      aiTriggers: [...(prev.aiTriggers || []), {
+        id: crypto.randomUUID(),
+        triggerType: 'ai' as const,
+        enabled: true,
+        personality: '',
+        instructions: '',
+        cooldownSeconds: 30,
+        historySize: 20,
+      }],
+    }));
+  };
+
   const updateTrigger = (triggerId: string, updates: Partial<BotTrigger>) => {
     setConfig(prev => ({
       ...prev,
