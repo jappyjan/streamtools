@@ -198,24 +198,31 @@ export default function Dashboard() {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {widgets.map((widget) => (
-              <Card key={widget.id} className="hover:shadow-lg transition-shadow">
-                <CardHeader>
-                   <CardTitle className="flex items-center gap-2">
-                     {widget.type === 'credits' ? <Film className="h-5 w-5" /> : widget.type === 'scene' ? <Layers className="h-5 w-5" /> : widget.type === 'chat' ? <MessageSquare className="h-5 w-5" /> : widget.type === 'alerts' ? <Bell className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
-                     {widget.name}
-                   </CardTitle>
-                   <CardDescription>{widget.type === 'credits' ? 'Credits' : widget.type === 'scene' ? 'Scene' : widget.type === 'chat' ? 'Chat' : widget.type === 'alerts' ? 'Alerts' : 'Timer'} • Created {new Date(widget.created_at).toLocaleDateString()}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex gap-2">
-                    <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : `/widget/${widget.id}`)}><SettingsIcon className="mr-2 h-4 w-4" />Configure</Button>
-                    <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
-                    <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
-                  </div>
-                </CardContent>
-              </Card>
+          <div className="space-y-8">
+            {['timer', 'credits', 'scene', 'chat', 'alerts'].filter(type => widgets.some(w => w.type === type)).map(type => (
+              <div key={type}>
+                <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                  {type === 'credits' ? <Film className="h-5 w-5" /> : type === 'scene' ? <Layers className="h-5 w-5" /> : type === 'chat' ? <MessageSquare className="h-5 w-5" /> : type === 'alerts' ? <Bell className="h-5 w-5" /> : <Timer className="h-5 w-5" />}
+                  {type.charAt(0).toUpperCase() + type.slice(1)}s
+                </h3>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {widgets.filter(w => w.type === type).map((widget) => (
+                    <Card key={widget.id} className="hover:shadow-lg transition-shadow">
+                      <CardHeader>
+                        <CardTitle>{widget.name}</CardTitle>
+                        <CardDescription>Created {new Date(widget.created_at).toLocaleDateString()}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex gap-2">
+                          <Button variant="secondary" className="flex-1" onClick={() => navigate(widget.type === 'credits' ? `/credits/${widget.id}` : widget.type === 'scene' ? `/scene/${widget.id}` : widget.type === 'chat' ? `/chat/${widget.id}` : widget.type === 'alerts' ? `/alerts/${widget.id}` : `/widget/${widget.id}`)}><SettingsIcon className="mr-2 h-4 w-4" />Configure</Button>
+                          <Button variant="outline" onClick={() => copyOverlayUrl(widget.id)}><Copy className="h-4 w-4" /></Button>
+                          <Button variant="destructive" onClick={() => deleteWidget(widget.id)}><Trash2 className="h-4 w-4" /></Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}
