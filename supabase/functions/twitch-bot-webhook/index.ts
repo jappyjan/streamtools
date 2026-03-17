@@ -124,6 +124,64 @@ interface ChatHistoryEntry {
   timestamp: number;
 }
 
+interface StreamContext {
+  streamerName: string;
+  streamTitle: string;
+  gameName: string;
+  viewerCount: number;
+  startedAt: string;
+  isLive: boolean;
+}
+
+async function fetchStreamContext(
+  broadcasterId: string,
+  clientId: string,
+  accessToken: string,
+): Promise<StreamContext> {
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    "Client-Id": clientId,
+  };
+
+  // Fetch channel info + stream info in parallel
+  const [channelRes, streamRes] = await Promise.all([
+    fetch(`https://api.twitch.tv/helix/channels?broadcaster_id=${broadcasterId}`, { headers }),
+    fetch(`https://api.twitch.tv/helix/streams?user_id=${broadcasterId}`, { headers }),
+  ]);
+
+  let streamerName = "";
+  let streamTitle = "";
+  let gameName = "";
+  let viewerCount = 0;
+  let startedAt = "";
+  let isLive = false;
+
+  if (channelRes.ok) {
+    const channelData = await channelRes.json();
+    const ch = channelData.data?.[0];
+    if (ch) {
+      streamerName = ch.broadcaster_name || "";
+      streamTitle = ch.title || "";
+      gameName = ch.game_name || "";
+    }
+  }
+
+  if (streamRes.ok) {
+    const streamData = await streamRes.json();
+    const st = streamData.data?.[0];
+    if (st) {
+      isLive = true;
+      viewerCount = st.viewer_count || 0;
+      startedAt = st.started_at || "";
+      // Stream may have more up-to-date title/game
+      if (st.title) streamTitle = st.title;
+      if (st.game_name) gameName = st.game_name;
+    }
+  }
+
+  return { streamerName, streamTitle, gameName, viewerCount, startedAt, isLive };
+}
+
 function matchesTrigger(message: string, trigger: BotTrigger): boolean {
   if (!trigger.enabled || !trigger.pattern) return false;
   try {
