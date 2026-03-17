@@ -119,21 +119,7 @@ export default function CreditsConfig() {
     }
   };
 
-  const fetchTwitchConnection = async () => {
-    try {
-      const { data } = await supabase
-        .from("twitch_connections")
-        .select("twitch_username, client_id")
-        .eq("user_id", user?.id)
-        .maybeSingle();
-
-      if (data) {
-        setTwitchConnection(data);
-      }
-    } catch (err) {
-      console.error("Error fetching twitch connection:", err);
-    }
-  };
+  // fetchTwitchConnection removed — now using useTwitchSettings hook
 
   const updateWidget = async (updates: { name?: string; config?: CreditsConfig }) => {
     if (!widget) return;
