@@ -21,6 +21,7 @@ export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
   raid: 'Raid',
   hypeTrainBegin: 'Hype Train Start',
   hypeTrainEnd: 'Hype Train End',
+  nthMessage: 'Nth Message',
 };
 
 export const ALERT_TYPE_VARIABLES: Record<AlertType, string> = {
