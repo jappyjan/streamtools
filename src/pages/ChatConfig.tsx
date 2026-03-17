@@ -105,10 +105,7 @@ export default function ChatConfigPage() {
       ...savedConfig,
       style: { ...defaultStyleConfig, ...(savedConfig?.style || {}) }
     });
-    // If the widget has a channel override saved, use it
-    if (savedConfig?.channel && savedConfig.channel !== '') {
-      setChannelOverride(savedConfig.channel);
-    }
+    // Channel is now resolved from user_settings, no override needed
     setLoading(false);
   };
 
