@@ -32,7 +32,24 @@ export default function WidgetOverlay() {
 
   const fetchWidget = async () => {
     const { data } = await supabase.from("widgets").select("type, config, user_id").eq("id", id).single();
-    if (data) { setWidget(data as WidgetData); if (data.type === 'credits') fetchTwitchData(data.user_id, data.config); }
+    if (data) {
+      let widgetData = data as WidgetData;
+      
+      // For chat widgets, resolve channel from user_settings if not set
+      if (data.type === 'chat' && !data.config?.channel) {
+        const { data: settings } = await supabase
+          .from("user_settings")
+          .select("twitch_username")
+          .eq("user_id", data.user_id)
+          .maybeSingle();
+        if (settings?.twitch_username) {
+          widgetData = { ...widgetData, config: { ...widgetData.config, channel: settings.twitch_username } };
+        }
+      }
+      
+      setWidget(widgetData);
+      if (data.type === 'credits') fetchTwitchData(data.user_id, data.config);
+    }
   };
 
   const fetchTwitchData = async (userId: string, config: any) => {
