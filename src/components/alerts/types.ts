@@ -67,9 +67,12 @@ export interface AlertTypeConfig {
   enabled: boolean;
   messageTemplate: string;
   videoUrl: string;
+  videoName?: string;
   imageUrl: string;
+  imageName?: string;
   useVideoSound: boolean;
   soundUrl: string;
+  soundName?: string;
   duration: number; // seconds
   transition: Transition;
   mediaWidth: number;  // px, default 300

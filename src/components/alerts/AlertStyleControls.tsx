@@ -257,8 +257,8 @@ function AlertTypeSection({
           </Label>
           {typeConfig.soundUrl && !(hasVideo && typeConfig.useVideoSound) ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.soundUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, soundUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.soundName || typeConfig.soundUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, soundUrl: '', soundName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
