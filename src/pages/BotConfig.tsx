@@ -826,7 +826,7 @@ export default function BotConfig() {
 
                     {(() => {
                       const testActive = config.testModeUntil && new Date(config.testModeUntil).getTime() > Date.now();
-                      const streamIsOffline = config.streamOnline === false;
+                      const streamIsOffline = config.streamOnline !== true;
                       return (
                         <div className="space-y-2">
                           {testActive ? (
