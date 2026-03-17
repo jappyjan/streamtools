@@ -787,6 +787,15 @@ export default function BotConfig() {
                     Add at least one trigger before starting the bot
                   </p>
                 )}
+
+                {config.botActive && (
+                  <div className="rounded-md bg-muted/50 border border-border p-3 text-xs text-muted-foreground space-y-1">
+                    <p className="font-medium text-foreground flex items-center gap-1.5">
+                      <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
+                      Auto-pause when offline
+                    </p>
+                    <p>The bot automatically pauses all triggers (chat, timed, AI) when your stream goes offline and resumes when you go live. If triggers aren't firing during testing, make sure your stream is active.</p>
+                  </div>
               </CardContent>
             </Card>
 
