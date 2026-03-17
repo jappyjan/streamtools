@@ -115,7 +115,7 @@ export default function AlertsConfig() {
               <CardContent>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {ALERT_TYPES.map((type) => (
-                    <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)} disabled={!!testAlert}>
+                    <Button key={type} variant="outline" size="sm" onClick={() => fireTestAlert(type)}>
                       <Play className="mr-1 h-3 w-3" />
                       {ALERT_TYPE_LABELS[type]}
                     </Button>

@@ -24,7 +24,8 @@ export default function AlertRenderer({ alert, config, onComplete }: AlertRender
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const tc = config.alertTypes[alert.type] as AlertTypeConfig | undefined;
 
-  const duration = (tc?.duration ?? 5) * 1000;
+  const rawDur = tc?.duration ?? 5;
+  const duration = Math.min(Math.max(rawDur, 1), 30) * 1000;
   const transition = tc?.transition || 'fade';
   const hasVideo = !!tc?.videoUrl;
   const hasImage = !hasVideo && !!tc?.imageUrl;

@@ -10,7 +10,8 @@ interface AlertWidgetProps {
   userId?: string;
 }
 
-export default function AlertWidget({ config, widgetId, userId }: AlertWidgetProps) {
+export default function AlertWidget({ config: rawConfig, widgetId, userId }: AlertWidgetProps) {
+  const config = normalizeAlertsConfig(rawConfig);
   const [queue, setQueue] = useState<AlertEvent[]>([]);
   const [current, setCurrent] = useState<AlertEvent | null>(null);
   const processingRef = useRef(false);
