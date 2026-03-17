@@ -126,11 +126,15 @@ function AlertTypeSection({
   typeConfig,
   onChange,
   userId,
+  open,
+  onOpenChange,
 }: {
   type: AlertType;
   typeConfig: AlertTypeConfig;
   onChange: (c: AlertTypeConfig) => void;
   userId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
   const videoRef = useRef<HTMLInputElement>(null);
