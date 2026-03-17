@@ -1,124 +1,103 @@
 
 
-# Stream Alerts Widget
+## Bot Widget -- Server-Side Architecture
 
-## Overview
+You're right. Running bot logic client-side is a bad idea: multiple browser tabs = duplicate replies, and it exposes Twitch credentials. The bot must run entirely server-side.
 
-A new "Alerts" widget type that displays animated notifications when Twitch events occur (follows, subscriptions, cheers/bits, raids, gift subs). Each alert type has fully configurable visuals, animations, sounds, and effects like confetti, particles, and screen shake.
+### Architecture
 
-## How It Works
-
-### Receiving Twitch Events
-
-Twitch provides **EventSub via WebSocket** -- the overlay connects directly to `wss://eventsub.wss.twitch.tv/ws` from the browser. When connected, Twitch sends a welcome message with a session ID. The overlay then subscribes to event types (follow, subscribe, cheer, raid) through the Twitch API.
-
-Since the overlay is a public URL (no logged-in user), we need a **backend function** to:
-1. Look up the widget's `user_id`
-2. Decrypt their stored Twitch credentials
-3. Return a fresh access token + client ID to the overlay
-4. Create EventSub subscriptions on behalf of the user
-
-### New Edge Function: `twitch-eventsub`
-
-This function will:
-- Accept a widget ID and WebSocket session ID
-- Look up the widget owner's Twitch connection (reusing the existing encryption/decryption pattern from `twitch-data`)
-- Auto-refresh the token if expiring
-- Create EventSub subscriptions for the configured alert types using the Twitch Helix API
-- Return the broadcaster info needed for the overlay
-
-### Alert Types Supported
-
-| Alert Type | Twitch EventSub | Data Shown |
-|---|---|---|
-| New Follower | `channel.follow` | Username |
-| Subscription | `channel.subscribe` | Username, tier (1/2/3) |
-| Gift Subs | `channel.subscription.gift` | Gifter, amount, tier |
-| Bits/Cheer | `channel.cheer` | Username, bits amount, message |
-| Raid | `channel.raid` | Raider name, viewer count |
-
-## Configurable Options
-
-### Per Alert Type
-- Enable/disable each alert type individually
-- Custom message template (e.g., "{user} just followed!")
-- Custom alert image (upload via existing scene-images bucket)
-- Alert duration (how long it stays on screen)
-- Custom sound URL (optional)
-
-### Visual Style (Global)
-- Font family (sans/serif/mono/custom)
-- Font size for username and message
-- Text colors (primary, secondary)
-- Text shadow and glow effects
-- Background color, opacity, border radius
-- Alert box width/height
-
-### Animations (Global with per-type overrides)
-- **Entrance**: fade-in, slide-from-top, slide-from-bottom, scale-bounce, flip, zoom-spin
-- **Exit**: fade-out, slide-out, scale-down
-- **Animation duration** (100ms - 2000ms)
-- **Alert position** on screen (top-center, center, bottom-center, or custom)
-
-### Effects
-- **Confetti**: Toggle on/off, customize colors, particle count, duration, style (cannon, rain, fireworks)
-- **Screen shake**: Toggle, intensity, duration
-- **Glow/pulse**: Pulsing border glow effect around the alert box
-- **Particle burst**: Stars/hearts/sparkles radiating from alert
-
-## New Files
-
-### Components
-- `src/components/AlertWidget.tsx` -- Main alert overlay widget; manages the EventSub WebSocket connection, alert queue, and renders alerts one at a time
-- `src/components/alerts/AlertRenderer.tsx` -- Renders a single alert with entrance/exit animations based on config
-- `src/components/alerts/ConfettiEffect.tsx` -- Canvas-based confetti particle system (no external dependencies)
-- `src/components/alerts/ParticleEffect.tsx` -- Canvas-based particle burst effect (stars, hearts, sparkles)
-- `src/components/alerts/AlertStyleControls.tsx` -- Configuration UI with collapsible panels for each setting group
-
-### Pages
-- `src/pages/AlertsConfig.tsx` -- Configuration page (following pattern of ChatConfig/SceneConfig) with live preview, test alert button, and all style controls
-
-### Edge Function
-- `supabase/functions/twitch-eventsub/index.ts` -- Creates EventSub subscriptions and returns auth credentials for WebSocket connection
-
-## Modified Files
-
-- `src/App.tsx` -- Add `/alerts/:id` route
-- `src/pages/Dashboard.tsx` -- Add "Alerts" to the New Widget dropdown with a `Bell` icon, handle navigation to `/alerts/:id`
-- `src/pages/WidgetOverlay.tsx` -- Import and render `AlertWidget` for type `'alerts'`, set fullscreen mode
-
-## Technical Details
-
-### EventSub WebSocket Flow (in AlertWidget)
+The bot uses **Twitch EventSub webhooks** (not WebSocket). Twitch POSTs chat messages to our edge function, which checks them against stored triggers and responds.
 
 ```text
-1. Overlay loads -> fetches widget config from DB
-2. Overlay connects to wss://eventsub.wss.twitch.tv/ws
-3. Receives welcome message with session_id
-4. Calls twitch-eventsub edge function with widget_id + session_id
-5. Edge function creates EventSub subscriptions via Twitch API
-6. Twitch sends events through the WebSocket
-7. Overlay parses events and queues alerts
-8. Alerts display one at a time with configured animations
+Twitch Chat Message
+       │
+       ▼
+  EventSub Webhook (POST)
+       │
+       ▼
+  twitch-bot-webhook edge function
+       │
+       ├─ Verify Twitch signature
+       ├─ Look up widget config (triggers)
+       ├─ Match message against triggers
+       ├─ Apply cooldowns (in-memory or DB)
+       └─ Send response via Twitch Helix API
 ```
 
-### Confetti Implementation
+### New Edge Function: `twitch-bot-webhook`
 
-Pure canvas-based particle system -- no external libraries. Creates particles with randomized:
-- Position, velocity, rotation
-- Colors (configurable palette or random rainbow)
-- Gravity and air resistance for realistic falling
-- Multiple styles: classic rectangles, circles, stars
+Handles two request types:
+1. **Webhook verification** -- Twitch sends a challenge on subscription creation; we echo it back
+2. **Chat message events** (`channel.chat.message`) -- Match against triggers, send response if matched
 
-### Alert Queue
+The function:
+- Verifies the `Twitch-Eventsub-Message-Signature` header using HMAC-SHA256 with a per-widget webhook secret
+- Loads the bot widget's trigger config from the `widgets` table
+- Runs match logic (exact, contains, startsWith, regex, case-insensitive)
+- Replaces placeholders (`{user}`, `{message}`) in the response
+- Sends the reply via `POST https://api.twitch.tv/helix/chat/messages` using the owner's decrypted credentials
+- Tracks cooldowns per trigger (stored in a `bot_cooldowns` table or managed via timestamps in widget config)
 
-Alerts are queued and displayed one at a time. Each alert shows for its configured duration, then exits with the exit animation before the next one appears. If alerts stack up, they play sequentially.
+### New Edge Function: `twitch-bot-manage`
 
-### Test Alert Button
+Called from the config page to start/stop the bot:
+- **Start**: Creates an EventSub webhook subscription for `channel.chat.message` pointing to the `twitch-bot-webhook` URL, stores the webhook secret in the widget config
+- **Stop**: Deletes the EventSub subscription
 
-The config page includes a "Test Alert" button for each type that simulates a fake event so users can preview their styling without needing a live Twitch event.
+### Cooldown Storage
 
-### Twitch OAuth Scopes
+Add a simple `bot_trigger_cooldowns` table:
+- `widget_id` (uuid), `trigger_id` (text), `last_fired_at` (timestamptz)
+- Primary key on (widget_id, trigger_id)
+- Public read RLS (edge function uses service role anyway)
 
-EventSub for these events requires specific scopes. The existing OAuth flow may need the user to re-authenticate with additional scopes if they weren't originally granted. The `channel.follow` subscription requires `moderator:read:followers`. Subscriptions need `channel:read:subscriptions`. Bits need `bits:read`. The config page will show which scopes are needed and prompt reconnection if necessary.
+Alternatively, keep it simpler: store `last_fired_at` per trigger in the widget's `config` JSON, updated by the webhook function. This avoids a new table but means concurrent edits could conflict. Given low frequency, this is acceptable for now.
+
+**Decision**: Store cooldowns in widget config JSON to avoid a new table.
+
+### Config Page: `BotConfig.tsx`
+
+Two-panel layout:
+- **Left**: Trigger list with add/edit/delete. Each trigger has:
+  - Match type dropdown (exact, contains, startsWith, regex, case-insensitive)
+  - Pattern input
+  - Response input with placeholder docs (`{user}`, `{message}`)
+  - Cooldown (seconds)
+  - Enable/disable toggle
+- **Right**: Bot status panel showing:
+  - Start/Stop button (calls `twitch-bot-manage`)
+  - Connection status indicator
+  - Recent trigger matches log (future enhancement)
+
+### Overlay
+
+`BotWidget.tsx` returns `null`. The overlay renders nothing.
+
+### Files to Create
+
+| File | Purpose |
+|---|---|
+| `supabase/functions/twitch-bot-webhook/index.ts` | Receives Twitch EventSub webhooks, matches triggers, sends replies |
+| `supabase/functions/twitch-bot-manage/index.ts` | Creates/deletes EventSub webhook subscriptions for bot start/stop |
+| `src/pages/BotConfig.tsx` | Config UI for trigger management and bot start/stop |
+| `src/components/BotWidget.tsx` | Empty overlay component (returns null) |
+
+### Files to Modify
+
+| File | Change |
+|---|---|
+| `src/App.tsx` | Add `/bot/:id` route |
+| `src/pages/Dashboard.tsx` | Add bot to widget creation dropdown and type grouping (icon: `Bot`) |
+| `src/pages/WidgetOverlay.tsx` | Add `case 'bot': return null` |
+| `supabase/config.toml` | Add `[functions.twitch-bot-webhook]` and `[functions.twitch-bot-manage]` with `verify_jwt = false` |
+
+### Twitch Scopes Required
+
+`channel.chat.message` EventSub requires `user:read:chat` scope. Sending messages requires `user:write:chat`. The config page will check if the user's connection has these scopes and prompt re-auth if needed.
+
+### Webhook URL
+
+The webhook URL will be: `https://ajjyuynekxhcazzizsya.supabase.co/functions/v1/twitch-bot-webhook`
+
+The webhook secret is generated per-widget when the bot is started and stored in the widget config. This secret is used to verify incoming Twitch signatures.
 
