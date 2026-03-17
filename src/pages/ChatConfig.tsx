@@ -191,17 +191,42 @@ export default function ChatConfigPage() {
                     <CardTitle>Channel Settings</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="space-y-2">
-                      <Label>Twitch Channel</Label>
-                      <Input
-                        value={config.channel}
-                        onChange={(e) => setConfig({ ...config, channel: e.target.value.toLowerCase().trim() })}
-                        placeholder="Enter channel name (e.g., shroud)"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        Enter the Twitch username of the channel whose chat you want to display
-                      </p>
-                    </div>
+                    {isConnected && twitchUsername ? (
+                      <div className="space-y-2">
+                        <p className="text-sm text-muted-foreground">
+                          Using your Twitch channel: <span className="font-medium text-foreground">{twitchUsername}</span>
+                        </p>
+                        <div className="space-y-2">
+                          <Label>Channel Override (optional)</Label>
+                          <Input
+                            value={channelOverride}
+                            onChange={(e) => {
+                              const val = e.target.value.toLowerCase().trim();
+                              setChannelOverride(val);
+                              setConfig({ ...config, channel: val });
+                            }}
+                            placeholder="Leave empty to use your channel"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            Override to display a different channel's chat
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="space-y-2">
+                          <Label>Twitch Channel</Label>
+                          <Input
+                            value={config.channel}
+                            onChange={(e) => setConfig({ ...config, channel: e.target.value.toLowerCase().trim() })}
+                            placeholder="Enter channel name (e.g., shroud)"
+                          />
+                        </div>
+                        <Button variant="outline" size="sm" onClick={() => navigate("/settings")}>
+                          <Settings className="mr-2 h-4 w-4" />Connect Twitch in Settings
+                        </Button>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               </TabsContent>
