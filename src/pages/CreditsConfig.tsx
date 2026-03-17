@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Copy, Plus, Trash2, ExternalLink, RefreshCw, GripVertical, ChevronUp, ChevronDown, Unlink } from "lucide-react";
+import { useTwitchSettings } from "@/hooks/useTwitchSettings";
+import { ArrowLeft, Copy, Plus, Trash2, RefreshCw, GripVertical, ChevronUp, ChevronDown, Settings, CheckCircle2 } from "lucide-react";
 
 
 interface CreditsSection {
