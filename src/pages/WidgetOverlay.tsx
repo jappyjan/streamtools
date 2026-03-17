@@ -36,7 +36,7 @@ export default function WidgetOverlay() {
       let widgetData = data as WidgetData;
       
       // For chat widgets, resolve channel from user_settings if not set
-      if (data.type === 'chat' && !data.config?.channel) {
+      if (data.type === 'chat' && !(data.config as any)?.channel) {
         const { data: settings } = await supabase
           .from("user_settings")
           .select("twitch_username")
