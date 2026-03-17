@@ -407,6 +407,11 @@ serve(async (req) => {
 
       // --- channel.chat.message ---
       if (subType === "channel.chat.message") {
+        // Skip all trigger processing if stream is offline (auto-pause)
+        if (config.streamOnline === false) {
+          return new Response("OK", { status: 200, headers: corsHeaders });
+        }
+
         const chatMessage = event.message?.text || "";
         const username = event.chatter_user_name || event.chatter_user_login || "";
         const broadcasterId = event.broadcaster_user_id;

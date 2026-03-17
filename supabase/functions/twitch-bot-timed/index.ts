@@ -197,6 +197,8 @@ serve(async (req) => {
     for (const widget of widgets) {
       const config = widget.config as any;
       if (!config?.botActive) continue;
+      // Skip timed messages when stream is offline (auto-pause)
+      if (config.streamOnline === false) continue;
 
       const triggers = config.triggers || [];
       let configUpdated = false;
