@@ -89,6 +89,16 @@ export default function TwitchCallback() {
         sessionStorage.removeItem("twitch_client_id");
         sessionStorage.removeItem("twitch_client_secret");
 
+        // Upsert user_settings with twitch username
+        if (data?.twitch_username) {
+          await supabase
+            .from("user_settings")
+            .upsert(
+              { user_id: user.id, twitch_username: data.twitch_username },
+              { onConflict: "user_id" }
+            );
+        }
+
         toast({
           title: "Connected!",
           description: `Successfully connected as ${data?.twitch_username || 'your Twitch account'}`,
