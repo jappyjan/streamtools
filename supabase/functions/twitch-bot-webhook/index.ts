@@ -312,10 +312,9 @@ serve(async (req) => {
       // --- stream.online: reset chat counts ---
       if (subType === 'stream.online') {
         console.log('Stream went online, resetting chat counts');
-        // Reset nth message tracking and set session ID
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase.from('widgets').update({
-          config: { ...config, streamSessionId: event.id || crypto.randomUUID(), streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+          config: { ...config, streamSessionId: event.id || crypto.randomUUID(), streamChatCounts: {}, nthMessageTriggers: nthTriggers, recentChatHistory: [] },
         }).eq('id', widgetId);
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
@@ -325,7 +324,7 @@ serve(async (req) => {
         console.log('Stream went offline, clearing session');
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase.from('widgets').update({
-          config: { ...config, streamSessionId: null, streamChatCounts: {}, nthMessageTriggers: nthTriggers },
+          config: { ...config, streamSessionId: null, streamChatCounts: {}, nthMessageTriggers: nthTriggers, recentChatHistory: [] },
         }).eq('id', widgetId);
         return new Response('OK', { status: 200, headers: corsHeaders });
       }
