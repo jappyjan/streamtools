@@ -225,8 +225,8 @@ function AlertTypeSection({
           {typeConfig.imageUrl && !hasVideo ? (
             <div className="flex items-center gap-2">
               <img src={typeConfig.imageUrl} alt="" className="h-10 w-10 rounded object-cover" />
-              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.imageUrl.split('/').pop()}</span>
-              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, imageUrl: '' })}><X className="h-3 w-3" /></Button>
+              <span className="text-sm text-muted-foreground truncate flex-1">{typeConfig.imageName || typeConfig.imageUrl.split('/').pop()}</span>
+              <Button variant="ghost" size="sm" onClick={() => onChange({ ...typeConfig, imageUrl: '', imageName: '' })}><X className="h-3 w-3" /></Button>
             </div>
           ) : (
             <>
