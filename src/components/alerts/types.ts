@@ -88,6 +88,7 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     soundUrl: '',
     duration: 5,
     transition: 'fade',
+    mediaGap: 8,
   };
 }
 
