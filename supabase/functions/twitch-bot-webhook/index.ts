@@ -387,13 +387,14 @@ serve(async (req) => {
 
       // --- stream.offline: clear session ---
       if (subType === "stream.offline") {
-        console.log("Stream went offline, clearing session");
+        console.log("Stream went offline, pausing bot");
         const nthTriggers = (config?.nthMessageTriggers || []).map((t: any) => ({ ...t, firedUsers: [] }));
         await supabase
           .from("widgets")
           .update({
             config: {
               ...config,
+              streamOnline: false,
               streamSessionId: null,
               streamChatCounts: {},
               nthMessageTriggers: nthTriggers,
