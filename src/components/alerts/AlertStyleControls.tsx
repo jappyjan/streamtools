@@ -159,21 +159,21 @@ function AlertTypeSection({
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, videoUrl: url, imageUrl: '' });
+    if (url) onChange({ ...typeConfig, videoUrl: url, videoName: file.name, imageUrl: '', imageName: '' });
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, imageUrl: url });
+    if (url) onChange({ ...typeConfig, imageUrl: url, imageName: file.name });
   };
 
   const handleSoundUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const url = await uploadFile(file);
-    if (url) onChange({ ...typeConfig, soundUrl: url });
+    if (url) onChange({ ...typeConfig, soundUrl: url, soundName: file.name });
   };
 
   const updateMessageStyle = (ms: MessageStyle) => onChange({ ...typeConfig, messageStyle: ms });
