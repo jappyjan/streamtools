@@ -150,7 +150,11 @@ export default function BotConfig() {
       // Re-fetch widget to get the updated config with webhook secret etc.
       fetchWidget();
     } catch (err: any) {
-      toast({ variant: "destructive", title: "Error", description: err.message || "Failed to toggle bot" });
+      const msg = err.message || "Failed to toggle bot";
+      if (msg.includes("missing proper authorization") || msg.includes("subscription missing")) {
+        setShowReauthDialog(true);
+      }
+      toast({ variant: "destructive", title: "Error", description: msg });
     }
     setToggling(false);
   };
