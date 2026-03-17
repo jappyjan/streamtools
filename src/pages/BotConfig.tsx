@@ -119,6 +119,32 @@ export default function BotConfig() {
     }));
   };
 
+  const parseInvokeErrorMessage = async (err: any): Promise<string> => {
+    const fallback = err?.message || "Failed to toggle bot";
+    const context = err?.context;
+
+    if (!context || typeof context.text !== "function") {
+      return fallback;
+    }
+
+    try {
+      const raw = await context.text();
+      if (!raw) return fallback;
+
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.error === "string") return parsed.error;
+        if (typeof parsed?.message === "string") return parsed.message;
+      } catch {
+        // ignore JSON parse errors and return raw text
+      }
+
+      return raw;
+    } catch {
+      return fallback;
+    }
+  };
+
   const toggleBot = async (start: boolean) => {
     // Save first to make sure triggers are up to date
     setSaving(true);
@@ -150,11 +176,19 @@ export default function BotConfig() {
       // Re-fetch widget to get the updated config with webhook secret etc.
       fetchWidget();
     } catch (err: any) {
-      const msg = err.message || "Failed to toggle bot";
-      if (msg.includes("missing proper authorization") || msg.includes("subscription missing")) {
+      const msg = await parseInvokeErrorMessage(err);
+      const needsReauth = /subscription missing proper authorization|auth must use app access token|missing required twitch scope|user:read:chat|user:write:chat/i.test(msg);
+
+      if (needsReauth) {
         setShowReauthDialog(true);
+        toast({
+          variant: "destructive",
+          title: "Re-authorization required",
+          description: "Your Twitch connection is missing required chat scopes. Please reconnect in the dialog.",
+        });
+      } else {
+        toast({ variant: "destructive", title: "Error", description: msg });
       }
-      toast({ variant: "destructive", title: "Error", description: msg });
     }
     setToggling(false);
   };
