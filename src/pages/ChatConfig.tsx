@@ -324,7 +324,7 @@ export default function ChatConfigPage() {
                     }}
                   >
                     <TwitchChatRenderer
-                      channel={channelOverride || config.channel || twitchUsername || ''}
+                      channel={config.channel || twitchUsername || ''}
                       style={config.style}
                       containerWidth={Math.min(config.width, 380)}
                       containerHeight={480}
