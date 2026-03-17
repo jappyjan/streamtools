@@ -55,7 +55,8 @@ export default function BotConfig() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState(false);
-
+  const [showReauthDialog, setShowReauthDialog] = useState(false);
+  const twitchSettings = useTwitchSettings();
   useEffect(() => {
     if (!user) { navigate("/auth"); return; }
     fetchWidget();
