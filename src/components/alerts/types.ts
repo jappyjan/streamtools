@@ -122,7 +122,7 @@ function defaultTemplate(type: AlertType): string {
 
 export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
   return {
-    enabled: true,
+    enabled: type !== 'nthMessage', // disabled by default for nthMessage
     messageTemplate: defaultTemplate(type),
     videoUrl: '',
     imageUrl: '',
@@ -136,6 +136,7 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     mediaDelay: 0,
     soundDelay: 0,
     messageDelay: 0,
+    ...(type === 'nthMessage' ? { messageNumber: 1 } : {}),
   };
 }
 
