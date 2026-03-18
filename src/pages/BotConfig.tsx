@@ -16,7 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useTwitchSettings } from "@/hooks/useTwitchSettings";
 import TwitchConnectionCard from "@/components/TwitchConnectionCard";
-import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash, Brain, FlaskConical } from "lucide-react";
+import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash, Brain, FlaskConical, Webhook, RefreshCw, X, ChevronDown, ChevronUp } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 
 // --- Trigger Types ---
