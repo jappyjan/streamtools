@@ -923,7 +923,135 @@ export default function BotConfig() {
                 <p className="pt-2">Save your config and start the bot. It runs server-side — no need to keep this page open.</p>
               </CardContent>
             </Card>
-          </div>
+
+            {/* OBS Webhook Control */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Webhook className="h-4 w-4" />
+                  OBS Webhook Control
+                </CardTitle>
+                <CardDescription>
+                  Control this bot from OBS scene changes via a secure webhook
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {!config.webhookControlSecret ? (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={async () => {
+                      const bytes = crypto.getRandomValues(new Uint8Array(32));
+                      const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+                      const newConfig = { ...config, webhookControlSecret: secret };
+                      setConfig(newConfig);
+                      await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                      toast({ title: "Webhook secret generated", description: "You can now use the webhook URL to control this bot" });
+                    }}
+                  >
+                    Generate Webhook Secret
+                  </Button>
+                ) : (
+                  <>
+                    <div className="space-y-2">
+                      <Label className="text-xs">Webhook URL</Label>
+                      <div className="flex gap-1">
+                        <Input
+                          readOnly
+                          value={`${window.location.origin.replace(/:\d+$/, '').replace('http://', 'https://')}/functions/v1/twitch-bot-control`}
+                          className="text-xs font-mono"
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => {
+                            const baseUrl = import.meta.env.VITE_SUPABASE_URL || `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co`;
+                            navigator.clipboard.writeText(`${baseUrl}/functions/v1/twitch-bot-control`);
+                            toast({ title: "Copied!" });
+                          }}
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-xs">Secret</Label>
+                      <div className="flex gap-1">
+                        <Input
+                          readOnly
+                          value={config.webhookControlSecret}
+                          className="text-xs font-mono"
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                        />
+                        <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(config.webhookControlSecret!); toast({ title: "Copied!" }); }}>
+                          <Copy className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-xs">Welcome Message (on start)</Label>
+                      <Input
+                        placeholder="e.g. Bot is now active! 🤖"
+                        value={config.webhookWelcomeMessage || ''}
+                        onChange={(e) => setConfig(prev => ({ ...prev, webhookWelcomeMessage: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-xs">Goodbye Message (on stop)</Label>
+                      <Input
+                        placeholder="e.g. Bot going offline, see you! 👋"
+                        value={config.webhookGoodbyeMessage || ''}
+                        onChange={(e) => setConfig(prev => ({ ...prev, webhookGoodbyeMessage: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1"
+                        onClick={async () => {
+                          const bytes = crypto.getRandomValues(new Uint8Array(32));
+                          const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+                          const newConfig = { ...config, webhookControlSecret: secret };
+                          setConfig(newConfig);
+                          await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                          toast({ title: "Secret regenerated", description: "Old secret is now invalid" });
+                        }}
+                      >
+                        <RefreshCw className="mr-1 h-3 w-3" />Regenerate
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="flex-1"
+                        onClick={async () => {
+                          const newConfig = { ...config, webhookControlSecret: null };
+                          setConfig(newConfig);
+                          await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                          toast({ title: "Webhook revoked", description: "Webhook control is now disabled" });
+                        }}
+                      >
+                        <X className="mr-1 h-3 w-3" />Revoke
+                      </Button>
+                    </div>
+
+                    {/* OBS Lua Script */}
+                    <WebhookLuaScript
+                      webhookUrl={(() => {
+                        const baseUrl = import.meta.env.VITE_SUPABASE_URL || `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co`;
+                        return `${baseUrl}/functions/v1/twitch-bot-control`;
+                      })()}
+                      secret={config.webhookControlSecret}
+                    />
+                  </>
+                )}
+              </CardContent>
+            </Card>
         </div>
       </main>
 
