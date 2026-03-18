@@ -70,7 +70,7 @@ export default function WidgetOverlay() {
       case 'scene':
         return <SceneWidget config={widget.config} />;
       case 'chat':
-        return <ChatWidget config={widget.config} />;
+        return <ChatWidget config={widget.config} userId={widget.user_id} />;
       case 'alerts':
         return <AlertWidget config={widget.config as any} widgetId={id} userId={widget.user_id} />;
       case 'bot':
