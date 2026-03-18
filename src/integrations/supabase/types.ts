@@ -39,6 +39,7 @@ export type Database = {
           client_secret: string
           created_at: string
           id: string
+          label: string
           refresh_token: string | null
           token_expires_at: string | null
           twitch_user_id: string | null
@@ -52,6 +53,7 @@ export type Database = {
           client_secret: string
           created_at?: string
           id?: string
+          label?: string
           refresh_token?: string | null
           token_expires_at?: string | null
           twitch_user_id?: string | null
@@ -65,6 +67,7 @@ export type Database = {
           client_secret?: string
           created_at?: string
           id?: string
+          label?: string
           refresh_token?: string | null
           token_expires_at?: string | null
           twitch_user_id?: string | null
