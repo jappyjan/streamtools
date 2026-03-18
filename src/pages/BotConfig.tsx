@@ -1240,6 +1240,7 @@ export default function BotConfig() {
               </CardContent>
             </Card>
           </div>
+        </div>
       </main>
 
       <Dialog open={showReauthDialog} onOpenChange={setShowReauthDialog}>
