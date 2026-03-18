@@ -116,8 +116,9 @@ serve(async (req) => {
     const { data: widget, error: widgetError } = await supabase.from('widgets').select('*').eq('id', widget_id).eq('user_id', userId).single();
     if (widgetError || !widget) throw new Error('Widget not found or not owned by user');
 
-    const { data: connRaw } = await supabase.from('twitch_connections').select('*').eq('user_id', userId).single();
-    if (!connRaw) throw new Error('No Twitch connection found. Please connect your Twitch account in Settings.');
+    // Always use primary connection for EventSub subscriptions
+    const { data: connRaw } = await supabase.from('twitch_connections').select('*').eq('user_id', userId).eq('label', 'primary').single();
+    if (!connRaw) throw new Error('No primary Twitch connection found. Please connect your Twitch account in Settings.');
 
     const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
       decrypt(connRaw.client_id), decrypt(connRaw.client_secret),

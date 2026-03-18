@@ -115,6 +115,7 @@ interface BotConfigType {
   recentChatHistory?: { user: string; message: string; timestamp: number }[];
   testModeUntil?: string | null;
   streamOnline?: boolean;
+  sendConnectionId?: string | null;
 }
 
 const defaultConfig: BotConfigType = {
@@ -379,6 +380,35 @@ export default function BotConfig() {
       </header>
 
       <main className="container mx-auto px-4 py-8">
+        {/* Send As Selector */}
+        {twitchSettings.connections.length > 1 && (
+          <Card className="mb-6">
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-4">
+                <div className="space-y-1 flex-1">
+                  <Label>Send messages as</Label>
+                  <Select
+                    value={config.sendConnectionId || ''}
+                    onValueChange={(v) => setConfig(prev => ({ ...prev, sendConnectionId: v || null }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Primary account (default)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {twitchSettings.connections.map(conn => (
+                        <SelectItem key={conn.id} value={conn.id}>
+                          {conn.twitch_username || 'Unknown'} ({conn.label === 'primary' ? 'Primary' : conn.label})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">Choose which Twitch account sends bot responses</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="grid lg:grid-cols-3 gap-8">
           {/* Left: Triggers */}
           <div className="lg:col-span-2 space-y-4">
