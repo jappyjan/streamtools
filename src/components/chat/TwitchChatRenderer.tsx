@@ -50,6 +50,7 @@ interface TwitchChatRendererProps {
   style: ChatStyleConfig;
   containerWidth: number;
   containerHeight: number;
+  userId?: string; // For stream status polling (Option B)
 }
 
 const BADGE_URLS: Record<string, string> = {

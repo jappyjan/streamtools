@@ -361,6 +361,18 @@ serve(async (req) => {
             })) || [];
             break;
 
+          case 'stream_status':
+            const streamData = await fetchTwitchAPI(
+              `/streams?user_id=${broadcasterId}`,
+              accessToken,
+              clientId
+            );
+            result.stream_status = {
+              is_live: (streamData.data?.length || 0) > 0,
+              started_at: streamData.data?.[0]?.started_at || null,
+            };
+            break;
+
           default:
             console.log(`Unknown data type: ${dataType}`);
         }
