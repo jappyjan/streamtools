@@ -410,6 +410,8 @@ export default function BotConfig() {
         )}
 
         <div className="grid lg:grid-cols-3 gap-8">
+          {/* Left: Triggers */}
+          <div className="lg:col-span-2 space-y-4">
             <Tabs defaultValue="chat" className="w-full">
               <div className="flex justify-between items-center mb-4">
                 <TabsList>
