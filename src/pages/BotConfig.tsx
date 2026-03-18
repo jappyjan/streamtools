@@ -115,6 +115,7 @@ interface BotConfigType {
   recentChatHistory?: { user: string; message: string; timestamp: number }[];
   testModeUntil?: string | null;
   streamOnline?: boolean;
+  sendConnectionId?: string | null;
 }
 
 const defaultConfig: BotConfigType = {
