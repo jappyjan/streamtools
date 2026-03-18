@@ -13,9 +13,7 @@ export default function TwitchCallback() {
   const [processed, setProcessed] = useState(false);
 
   useEffect(() => {
-    // Wait for auth to finish loading
     if (authLoading) return;
-    // Don't process more than once
     if (processed) return;
 
     const handleCallback = async () => {
@@ -25,46 +23,30 @@ export default function TwitchCallback() {
       const error = searchParams.get("error");
 
       if (error) {
-        toast({
-          variant: "destructive",
-          title: "Authorization Failed",
-          description: searchParams.get("error_description") || "Twitch authorization was denied",
-        });
-        navigate("/dashboard");
+        toast({ variant: "destructive", title: "Authorization Failed", description: searchParams.get("error_description") || "Twitch authorization was denied" });
+        navigate("/settings");
         return;
       }
 
       if (!code) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "No authorization code received",
-        });
-        navigate("/dashboard");
+        toast({ variant: "destructive", title: "Error", description: "No authorization code received" });
+        navigate("/settings");
         return;
       }
 
       if (!user) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "You must be logged in",
-        });
+        toast({ variant: "destructive", title: "Error", description: "You must be logged in" });
         navigate("/auth");
         return;
       }
 
-      // Get stored credentials
       const clientId = sessionStorage.getItem("twitch_client_id");
       const clientSecret = sessionStorage.getItem("twitch_client_secret");
+      const connectionLabel = sessionStorage.getItem("twitch_connection_label") || "primary";
 
       if (!clientId || !clientSecret) {
-        toast({
-          variant: "destructive",
-          title: "Error",
-          description: "Missing Twitch credentials. Please try connecting again.",
-        });
-        navigate("/dashboard");
+        toast({ variant: "destructive", title: "Error", description: "Missing Twitch credentials. Please try connecting again." });
+        navigate("/settings");
         return;
       }
 
@@ -75,22 +57,22 @@ export default function TwitchCallback() {
           body: {
             action: "exchange",
             code,
-            user_id: user.id,
             client_id: clientId,
             client_secret: clientSecret,
             redirect_uri: `${window.location.origin}/twitch-callback`,
+            label: connectionLabel,
           },
         });
 
         if (invokeError) throw invokeError;
         if (data?.error) throw new Error(data.error);
 
-        // Clear stored credentials
         sessionStorage.removeItem("twitch_client_id");
         sessionStorage.removeItem("twitch_client_secret");
+        sessionStorage.removeItem("twitch_connection_label");
 
-        // Upsert user_settings with twitch username
-        if (data?.twitch_username) {
+        // Only update user_settings for primary connection
+        if (connectionLabel === 'primary' && data?.twitch_username) {
           await supabase
             .from("user_settings")
             .upsert(
@@ -101,18 +83,14 @@ export default function TwitchCallback() {
 
         toast({
           title: "Connected!",
-          description: `Successfully connected as ${data?.twitch_username || 'your Twitch account'}`,
+          description: `Successfully connected as ${data?.twitch_username || 'your Twitch account'} (${connectionLabel})`,
         });
 
-        navigate("/dashboard");
+        navigate("/settings");
       } catch (err: any) {
         console.error("Twitch OAuth error:", err);
-        toast({
-          variant: "destructive",
-          title: "Connection Failed",
-          description: err.message || "Failed to connect Twitch account",
-        });
-        navigate("/dashboard");
+        toast({ variant: "destructive", title: "Connection Failed", description: err.message || "Failed to connect Twitch account" });
+        navigate("/settings");
       }
     };
 
