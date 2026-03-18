@@ -508,12 +508,17 @@ serve(async (req) => {
           return new Response("OK", { status: 200, headers: corsHeaders });
         }
 
-        // Get connection for sending messages (fetched once, used if needed)
-        const { data: connRaw } = await supabase
-          .from("twitch_connections")
-          .select("*")
-          .eq("user_id", widget.user_id)
-          .single();
+        // Get connection for sending messages — use sendConnectionId from config if set, else primary
+        let connRaw: any = null;
+        const sendConnectionId = config?.sendConnectionId;
+        if (sendConnectionId) {
+          const { data } = await supabase.from("twitch_connections").select("*").eq("id", sendConnectionId).eq("user_id", widget.user_id).single();
+          connRaw = data;
+        }
+        if (!connRaw) {
+          const { data } = await supabase.from("twitch_connections").select("*").eq("user_id", widget.user_id).eq("label", "primary").single();
+          connRaw = data;
+        }
 
         let configUpdated = false;
 

@@ -393,8 +393,15 @@ serve(async (req) => {
 
         // Lazy-load connection
         if (!connRaw) {
-          const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).single();
-          connRaw = data;
+          const sendConnectionId = config?.sendConnectionId;
+          if (sendConnectionId) {
+            const { data } = await supabase.from('twitch_connections').select('*').eq('id', sendConnectionId).eq('user_id', widget.user_id).single();
+            connRaw = data;
+          }
+          if (!connRaw) {
+            const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
+            connRaw = data;
+          }
           if (!connRaw) { console.error(`No Twitch connection for user ${widget.user_id}`); break; }
         }
 
