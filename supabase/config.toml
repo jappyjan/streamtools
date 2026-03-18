@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.twitch-eventsub]
 verify_jwt = false
+
+[functions.twitch-bot-control]
+verify_jwt = false
