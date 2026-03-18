@@ -198,16 +198,26 @@ function AlertTypeSection({
 
         {/* Message Number (nthMessage only) */}
         {type === 'nthMessage' && (
-          <div className="space-y-1">
-            <Label>Message Number</Label>
-            <Input
-              type="number"
-              min={1}
-              value={typeConfig.messageNumber ?? 1}
-              onChange={(e) => onChange({ ...typeConfig, messageNumber: Math.max(1, parseInt(e.target.value) || 1) })}
-            />
-            <p className="text-xs text-muted-foreground">Fire alert when a user sends their Nth message in the current stream</p>
-          </div>
+          <>
+            <div className="space-y-1">
+              <Label>Message Number</Label>
+              <Input
+                type="number"
+                min={1}
+                value={typeConfig.messageNumber ?? 1}
+                onChange={(e) => onChange({ ...typeConfig, messageNumber: Math.max(1, parseInt(e.target.value) || 1) })}
+              />
+              <p className="text-xs text-muted-foreground">
+                {typeConfig.repeatNth
+                  ? `Fire alert on every ${typeConfig.messageNumber ?? 1}${(typeConfig.messageNumber ?? 1) === 1 ? 'st' : (typeConfig.messageNumber ?? 1) === 2 ? 'nd' : (typeConfig.messageNumber ?? 1) === 3 ? 'rd' : 'th'} message of a user`
+                  : `Fire alert when a user sends their ${typeConfig.messageNumber ?? 1}${(typeConfig.messageNumber ?? 1) === 1 ? 'st' : (typeConfig.messageNumber ?? 1) === 2 ? 'nd' : (typeConfig.messageNumber ?? 1) === 3 ? 'rd' : 'th'} message in the current stream`}
+              </p>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Repeat every Nth</Label>
+              <Switch checked={!!typeConfig.repeatNth} onCheckedChange={(v) => onChange({ ...typeConfig, repeatNth: v })} />
+            </div>
+          </>
         )}
 
         {/* Message Template */}

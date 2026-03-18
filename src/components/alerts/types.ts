@@ -137,7 +137,7 @@ export function defaultAlertTypeConfig(type: AlertType): AlertTypeConfig {
     mediaDelay: 0,
     soundDelay: 0,
     messageDelay: 0,
-    ...(type === 'nthMessage' ? { messageNumber: 1 } : {}),
+    ...(type === 'nthMessage' ? { messageNumber: 1, repeatNth: false } : {}),
   };
 }
 

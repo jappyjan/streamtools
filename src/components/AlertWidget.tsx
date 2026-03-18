@@ -137,7 +137,11 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
               const count = chatCountsRef.current[chatterUserId];
 
               const nthConfig = configRef.current.alertTypes.nthMessage;
-              if (nthConfig?.enabled && count === (nthConfig.messageNumber ?? 1)) {
+              const n = nthConfig?.messageNumber ?? 1;
+              const shouldFire = nthConfig?.repeatNth
+                ? (count % n === 0 && count > 0)
+                : (count === n);
+              if (nthConfig?.enabled && shouldFire) {
                 alertEvent = {
                   id: crypto.randomUUID(),
                   type: 'nthMessage',
