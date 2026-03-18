@@ -1,65 +1,124 @@
 
 
-## Webhook Bot Control with OBS Lua Scripts
+# Stream Alerts Widget
 
-### Overview
-Create a public edge function `twitch-bot-control` that allows external tools (OBS) to start/stop bots via a shared secret. Add welcome/goodbye messages on toggle. Provide copy-pasteable OBS Lua scripts in the UI.
+## Overview
 
-### 1. Edge Function: `supabase/functions/twitch-bot-control/index.ts`
+A new "Alerts" widget type that displays animated notifications when Twitch events occur (follows, subscriptions, cheers/bits, raids, gift subs). Each alert type has fully configurable visuals, animations, sounds, and effects like confetti, particles, and screen shake.
 
-- Public endpoint (`verify_jwt = false` in config.toml)
-- Accepts `POST { "secret": "...", "action": "start" | "stop" | "toggle", "scene": "..." }`
-- Looks up widget by matching `config->>webhookControlSecret` using service role
-- Delegates to the same start/stop logic as `twitch-bot-manage` (decrypt primary connection, get app access token, create/delete EventSub subscriptions)
-- After toggling, if `welcomeMessage` / `goodbyeMessage` is configured in widget config, send it to chat via the send connection (or primary fallback)
-- Returns `{ status: "started" | "stopped", scene: "..." }`
+## How It Works
 
-### 2. Config Changes
+### Receiving Twitch Events
 
-**`supabase/config.toml`** — add:
-```toml
-[functions.twitch-bot-control]
-verify_jwt = false
+Twitch provides **EventSub via WebSocket** -- the overlay connects directly to `wss://eventsub.wss.twitch.tv/ws` from the browser. When connected, Twitch sends a welcome message with a session ID. The overlay then subscribes to event types (follow, subscribe, cheer, raid) through the Twitch API.
+
+Since the overlay is a public URL (no logged-in user), we need a **backend function** to:
+1. Look up the widget's `user_id`
+2. Decrypt their stored Twitch credentials
+3. Return a fresh access token + client ID to the overlay
+4. Create EventSub subscriptions on behalf of the user
+
+### New Edge Function: `twitch-eventsub`
+
+This function will:
+- Accept a widget ID and WebSocket session ID
+- Look up the widget owner's Twitch connection (reusing the existing encryption/decryption pattern from `twitch-data`)
+- Auto-refresh the token if expiring
+- Create EventSub subscriptions for the configured alert types using the Twitch Helix API
+- Return the broadcaster info needed for the overlay
+
+### Alert Types Supported
+
+| Alert Type | Twitch EventSub | Data Shown |
+|---|---|---|
+| New Follower | `channel.follow` | Username |
+| Subscription | `channel.subscribe` | Username, tier (1/2/3) |
+| Gift Subs | `channel.subscription.gift` | Gifter, amount, tier |
+| Bits/Cheer | `channel.cheer` | Username, bits amount, message |
+| Raid | `channel.raid` | Raider name, viewer count |
+
+## Configurable Options
+
+### Per Alert Type
+- Enable/disable each alert type individually
+- Custom message template (e.g., "{user} just followed!")
+- Custom alert image (upload via existing scene-images bucket)
+- Alert duration (how long it stays on screen)
+- Custom sound URL (optional)
+
+### Visual Style (Global)
+- Font family (sans/serif/mono/custom)
+- Font size for username and message
+- Text colors (primary, secondary)
+- Text shadow and glow effects
+- Background color, opacity, border radius
+- Alert box width/height
+
+### Animations (Global with per-type overrides)
+- **Entrance**: fade-in, slide-from-top, slide-from-bottom, scale-bounce, flip, zoom-spin
+- **Exit**: fade-out, slide-out, scale-down
+- **Animation duration** (100ms - 2000ms)
+- **Alert position** on screen (top-center, center, bottom-center, or custom)
+
+### Effects
+- **Confetti**: Toggle on/off, customize colors, particle count, duration, style (cannon, rain, fireworks)
+- **Screen shake**: Toggle, intensity, duration
+- **Glow/pulse**: Pulsing border glow effect around the alert box
+- **Particle burst**: Stars/hearts/sparkles radiating from alert
+
+## New Files
+
+### Components
+- `src/components/AlertWidget.tsx` -- Main alert overlay widget; manages the EventSub WebSocket connection, alert queue, and renders alerts one at a time
+- `src/components/alerts/AlertRenderer.tsx` -- Renders a single alert with entrance/exit animations based on config
+- `src/components/alerts/ConfettiEffect.tsx` -- Canvas-based confetti particle system (no external dependencies)
+- `src/components/alerts/ParticleEffect.tsx` -- Canvas-based particle burst effect (stars, hearts, sparkles)
+- `src/components/alerts/AlertStyleControls.tsx` -- Configuration UI with collapsible panels for each setting group
+
+### Pages
+- `src/pages/AlertsConfig.tsx` -- Configuration page (following pattern of ChatConfig/SceneConfig) with live preview, test alert button, and all style controls
+
+### Edge Function
+- `supabase/functions/twitch-eventsub/index.ts` -- Creates EventSub subscriptions and returns auth credentials for WebSocket connection
+
+## Modified Files
+
+- `src/App.tsx` -- Add `/alerts/:id` route
+- `src/pages/Dashboard.tsx` -- Add "Alerts" to the New Widget dropdown with a `Bell` icon, handle navigation to `/alerts/:id`
+- `src/pages/WidgetOverlay.tsx` -- Import and render `AlertWidget` for type `'alerts'`, set fullscreen mode
+
+## Technical Details
+
+### EventSub WebSocket Flow (in AlertWidget)
+
+```text
+1. Overlay loads -> fetches widget config from DB
+2. Overlay connects to wss://eventsub.wss.twitch.tv/ws
+3. Receives welcome message with session_id
+4. Calls twitch-eventsub edge function with widget_id + session_id
+5. Edge function creates EventSub subscriptions via Twitch API
+6. Twitch sends events through the WebSocket
+7. Overlay parses events and queues alerts
+8. Alerts display one at a time with configured animations
 ```
 
-**`BotConfigType`** — add fields:
-```typescript
-webhookControlSecret?: string | null;
-webhookWelcomeMessage?: string;
-webhookGoodbyeMessage?: string;
-```
+### Confetti Implementation
 
-### 3. UI in `src/pages/BotConfig.tsx`
+Pure canvas-based particle system -- no external libraries. Creates particles with randomized:
+- Position, velocity, rotation
+- Colors (configurable palette or random rainbow)
+- Gravity and air resistance for realistic falling
+- Multiple styles: classic rectangles, circles, stars
 
-Add a new **"OBS Webhook Control"** card in the right sidebar (below Bot Status), containing:
+### Alert Queue
 
-- **Generate Secret** button — creates a random 64-char hex, saves to widget config
-- **Revoke** button — clears the secret
-- **Copy Webhook URL** — the full POST URL
-- **Welcome Message** — text input for message sent when bot starts via webhook
-- **Goodbye Message** — text input for message sent when bot stops via webhook
-- **OBS Lua Script** — a collapsible/expandable code block with a ready-to-use Lua script pre-filled with the webhook URL and secret. The script includes:
-  - Configurable "active scenes" list (scenes where bot should run)
-  - On scene change: if new scene is in active list and bot is stopped → call `start`; if not in list and bot is running → call `stop`
-  - Copy button for the entire script
+Alerts are queued and displayed one at a time. Each alert shows for its configured duration, then exits with the exit animation before the next one appears. If alerts stack up, they play sequentially.
 
-### 4. OBS Lua Script Template
+### Test Alert Button
 
-The script will be generated dynamically with the user's webhook URL and secret embedded. It includes:
-- `active_scenes` setting (comma-separated scene names where bot should be active)
-- Alternatively `inactive_scenes` for blacklist mode
-- A toggle for whitelist vs blacklist mode
-- On `OBS_FRONTEND_EVENT_SCENE_CHANGED`: check scene name against list, POST to webhook with `start` or `stop` action
+The config page includes a "Test Alert" button for each type that simulates a fake event so users can preview their styling without needing a live Twitch event.
 
-### 5. Chat Message on Webhook Toggle
+### Twitch OAuth Scopes
 
-In the `twitch-bot-control` function, after successfully starting/stopping:
-- Read `webhookWelcomeMessage` (on start) or `webhookGoodbyeMessage` (on stop) from config
-- If non-empty, send it to chat using the Twitch Helix `POST chat/messages` endpoint via the widget's send connection (or primary fallback)
-- Uses the same decrypt + refresh token pattern already in `twitch-bot-webhook`
-
-### Files Modified
-- `supabase/config.toml` — add function config
-- `supabase/functions/twitch-bot-control/index.ts` — new edge function
-- `src/pages/BotConfig.tsx` — webhook control UI section with Lua script display
+EventSub for these events requires specific scopes. The existing OAuth flow may need the user to re-authenticate with additional scopes if they weren't originally granted. The `channel.follow` subscription requires `moderator:read:followers`. Subscriptions need `channel:read:subscriptions`. Bits need `bits:read`. The config page will show which scopes are needed and prompt reconnection if necessary.
 
