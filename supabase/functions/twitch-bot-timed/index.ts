@@ -337,6 +337,7 @@ serve(async (req) => {
       let configUpdated = false;
 
       // Get Twitch connection for this user (lazy, only if needed)
+      // Use sendConnectionId from config if set, else primary
       let connRaw: any = null;
 
       for (const trigger of triggers) {
