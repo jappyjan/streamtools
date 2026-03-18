@@ -50,6 +50,7 @@ interface TwitchChatRendererProps {
   style: ChatStyleConfig;
   containerWidth: number;
   containerHeight: number;
+  userId?: string; // For stream status polling (Option B)
 }
 
 const BADGE_URLS: Record<string, string> = {
@@ -124,13 +125,15 @@ async function fetch7TVEmotes(roomId: string): Promise<Map<string, SevenTVEmote>
   return combined;
 }
 
-export default function TwitchChatRenderer({ channel, style, containerWidth, containerHeight }: TwitchChatRendererProps) {
+export default function TwitchChatRenderer({ channel, style, containerWidth, containerHeight, userId }: TwitchChatRendererProps) {
   const [messages, setMessages] = useState<TwitchMessage[]>([]);
   const [connected, setConnected] = useState(false);
   const [sevenTVEmotes, setSevenTVEmotes] = useState<Map<string, SevenTVEmote>>(new Map());
   const wsRef = useRef<WebSocket | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const roomIdRef = useRef<string | null>(null);
+  const wasLiveRef = useRef<boolean | null>(null);
+  const streamPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Fetch 7TV emotes when room-id is captured
   const load7TVEmotes = useCallback(async (roomId: string) => {
@@ -139,6 +142,44 @@ export default function TwitchChatRenderer({ channel, style, containerWidth, con
     setSevenTVEmotes(emotes);
   }, [style.show7TVEmotes]);
 
+  // Option B: Stream status polling — clear messages on offline→online transition
+  useEffect(() => {
+    if (!userId) return;
+
+    const checkStreamStatus = async () => {
+      try {
+        const res = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/twitch-data`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: userId, data_types: ['stream_status'] }),
+          }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        const isLive = data.stream_status?.is_live ?? false;
+
+        if (wasLiveRef.current === false && isLive) {
+          console.log('[ChatRenderer] Stream went online — clearing messages');
+          setMessages([]);
+        }
+        wasLiveRef.current = isLive;
+      } catch {
+        // Silently ignore polling errors
+      }
+    };
+
+    // Initial check
+    checkStreamStatus();
+    // Poll every 60 seconds
+    streamPollRef.current = setInterval(checkStreamStatus, 60_000);
+
+    return () => {
+      if (streamPollRef.current) clearInterval(streamPollRef.current);
+    };
+  }, [userId]);
+
   useEffect(() => {
     if (!channel) return;
 
@@ -146,6 +187,8 @@ export default function TwitchChatRenderer({ channel, style, containerWidth, con
     wsRef.current = ws;
 
     ws.onopen = () => {
+      // Option C: Clear messages on every (re)connect
+      setMessages([]);
       ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
       ws.send('NICK justinfan' + Math.floor(Math.random() * 99999));
       ws.send(`JOIN #${channel.toLowerCase()}`);
@@ -167,6 +210,30 @@ export default function TwitchChatRenderer({ channel, style, containerWidth, con
             roomIdRef.current = roomIdMatch[1];
             load7TVEmotes(roomIdMatch[1]);
           }
+        }
+
+        // Option A: Handle CLEARCHAT — clear all or remove single user's messages
+        if (line.includes('CLEARCHAT')) {
+          const targetMatch = line.match(/CLEARCHAT #[^ ]+ :(.+)$/);
+          if (targetMatch) {
+            // Single user ban/timeout — remove their messages
+            const bannedUser = targetMatch[1].trim().toLowerCase();
+            setMessages(prev => prev.filter(m => m.username !== bannedUser));
+          } else {
+            // Full chat clear (no target)
+            setMessages([]);
+          }
+          return;
+        }
+
+        // Option A: Handle CLEARMSG — delete a single message by ID
+        if (line.includes('CLEARMSG')) {
+          const targetMsgIdMatch = line.match(/target-msg-id=([^;]+)/);
+          if (targetMsgIdMatch) {
+            const targetId = targetMsgIdMatch[1];
+            setMessages(prev => prev.filter(m => m.id !== targetId));
+          }
+          return;
         }
 
         if (line.includes('PRIVMSG')) {

@@ -40,9 +40,10 @@ const defaultStyleConfig: ChatStyleConfig = {
 interface ChatWidgetProps {
   config: ChatConfig;
   isPreview?: boolean;
+  userId?: string;
 }
 
-export default function ChatWidget({ config, isPreview = false }: ChatWidgetProps) {
+export default function ChatWidget({ config, isPreview = false, userId }: ChatWidgetProps) {
   const style = { ...defaultStyleConfig, ...(config.style || {}) };
 
   const containerStyle: React.CSSProperties = {
@@ -70,6 +71,7 @@ export default function ChatWidget({ config, isPreview = false }: ChatWidgetProp
         style={style}
         containerWidth={isPreview ? window.innerWidth : config.width}
         containerHeight={isPreview ? window.innerHeight : config.height}
+        userId={userId}
       />
     </div>
   );
