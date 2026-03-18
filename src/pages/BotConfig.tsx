@@ -116,6 +116,9 @@ interface BotConfigType {
   testModeUntil?: string | null;
   streamOnline?: boolean;
   sendConnectionId?: string | null;
+  webhookControlSecret?: string | null;
+  webhookWelcomeMessage?: string;
+  webhookGoodbyeMessage?: string;
 }
 
 const defaultConfig: BotConfigType = {
