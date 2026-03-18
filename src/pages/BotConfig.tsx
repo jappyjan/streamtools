@@ -18,6 +18,193 @@ import { useTwitchSettings } from "@/hooks/useTwitchSettings";
 import TwitchConnectionCard from "@/components/TwitchConnectionCard";
 import { ArrowLeft, Copy, Plus, Trash2, Power, PowerOff, Bot, AlertCircle, ShieldAlert, MessageSquare, Clock, Calendar, Hash, Brain, FlaskConical, Webhook, RefreshCw, X, ChevronDown, ChevronUp } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+
+function WebhookLuaScript({ webhookUrl, secret }: { webhookUrl: string; secret: string }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+
+  const luaScript = `obs = obslua
+
+-- ============================================================
+-- OBS Bot Control Script
+-- Automatically starts/stops your bot based on active scenes.
+-- ============================================================
+
+-- Configuration (auto-filled from your widget settings)
+local webhook_url = "${webhookUrl}"
+local webhook_secret = "${secret}"
+local timeout_ms = 5000
+
+-- Scenes where the bot should be ACTIVE (comma-separated)
+-- Example: "Just Chatting,Gaming,IRL"
+-- Leave empty and use inactive_scenes instead for blacklist mode.
+local active_scenes = ""
+
+-- Scenes where the bot should be INACTIVE (comma-separated)
+-- Only used if active_scenes is empty (blacklist mode).
+-- Example: "BRB,Starting Soon,Ending"
+local inactive_scenes = ""
+
+-- Internal state
+local bot_is_running = false
+
+function split(str, sep)
+    local result = {}
+    for s in str:gmatch("[^" .. sep .. "]+") do
+        local trimmed = s:match("^%s*(.-)%s*$")
+        if trimmed ~= "" then
+            result[#result + 1] = trimmed
+        end
+    end
+    return result
+end
+
+function should_bot_be_active(scene_name)
+    if active_scenes ~= "" then
+        -- Whitelist mode: bot active only on listed scenes
+        for _, s in ipairs(split(active_scenes, ",")) do
+            if s == scene_name then return true end
+        end
+        return false
+    elseif inactive_scenes ~= "" then
+        -- Blacklist mode: bot active on all scenes EXCEPT listed
+        for _, s in ipairs(split(inactive_scenes, ",")) do
+            if s == scene_name then return false end
+        end
+        return true
+    end
+    -- No scenes configured — do nothing
+    return nil
+end
+
+function call_webhook(action, scene_name)
+    local json_body = string.format(
+        '{"secret":"%s","action":"%s","scene":"%s"}',
+        webhook_secret,
+        action,
+        scene_name:gsub('"', '\\\\"')
+    )
+
+    local cmd
+    if package.config:sub(1,1) == '\\\\' then
+        -- Windows
+        cmd = string.format(
+            'start /b cmd /c curl -s -X POST -H "Content-Type: application/json" -d "%s" --max-time %d "%s"',
+            json_body:gsub('"', '\\\\"'),
+            math.floor(timeout_ms / 1000),
+            webhook_url
+        )
+    else
+        -- Linux / macOS
+        cmd = string.format(
+            "curl -s -X POST -H 'Content-Type: application/json' -d '%s' --max-time %d '%s' &",
+            json_body,
+            math.floor(timeout_ms / 1000),
+            webhook_url
+        )
+    end
+
+    os.execute(cmd)
+    obs.script_log(obs.LOG_INFO, "Bot " .. action .. " — Scene: " .. scene_name)
+end
+
+function on_event(event)
+    if event == obs.OBS_FRONTEND_EVENT_SCENE_CHANGED then
+        local source = obs.obs_frontend_get_current_scene()
+        if source then
+            local scene_name = obs.obs_source_get_name(source)
+            obs.obs_source_release(source)
+
+            local should_be_active = should_bot_be_active(scene_name)
+            if should_be_active == nil then return end
+
+            if should_be_active and not bot_is_running then
+                bot_is_running = true
+                call_webhook("start", scene_name)
+            elseif not should_be_active and bot_is_running then
+                bot_is_running = false
+                call_webhook("stop", scene_name)
+            end
+        end
+    end
+end
+
+-- OBS Script Interface
+
+function script_description()
+    return "Controls your stream bot via webhook based on OBS scene changes.\\n\\n" ..
+           "Configure active or inactive scenes to automatically start/stop the bot."
+end
+
+function script_properties()
+    local props = obs.obs_properties_create()
+    obs.obs_properties_add_text(props, "webhook_url", "Webhook URL", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_text(props, "webhook_secret", "Webhook Secret", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_text(props, "active_scenes", "Active Scenes (whitelist, comma-separated)", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_text(props, "inactive_scenes", "Inactive Scenes (blacklist, comma-separated)", obs.OBS_TEXT_DEFAULT)
+    obs.obs_properties_add_int(props, "timeout_ms", "Timeout (ms)", 1000, 30000, 500)
+    return props
+end
+
+function script_defaults(settings)
+    obs.obs_data_set_default_string(settings, "webhook_url", "${webhookUrl}")
+    obs.obs_data_set_default_string(settings, "webhook_secret", "${secret}")
+    obs.obs_data_set_default_string(settings, "active_scenes", "")
+    obs.obs_data_set_default_string(settings, "inactive_scenes", "")
+    obs.obs_data_set_default_int(settings, "timeout_ms", 5000)
+end
+
+function script_update(settings)
+    webhook_url = obs.obs_data_get_string(settings, "webhook_url")
+    webhook_secret = obs.obs_data_get_string(settings, "webhook_secret")
+    active_scenes = obs.obs_data_get_string(settings, "active_scenes")
+    inactive_scenes = obs.obs_data_get_string(settings, "inactive_scenes")
+    timeout_ms = obs.obs_data_get_int(settings, "timeout_ms")
+end
+
+function script_load(settings)
+    obs.obs_frontend_add_event_callback(on_event)
+end
+
+function script_unload()
+end
+`;
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="w-full justify-between text-xs">
+          OBS Lua Script
+          {open ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 pt-2">
+        <p className="text-xs text-muted-foreground">
+          Save this as a <code className="bg-muted px-1 rounded">.lua</code> file and add it via OBS → Tools → Scripts.
+          Configure which scenes should activate/deactivate the bot in the script settings.
+        </p>
+        <div className="relative">
+          <pre className="bg-muted rounded-md p-3 text-[10px] font-mono overflow-x-auto max-h-48 overflow-y-auto whitespace-pre">
+            {luaScript}
+          </pre>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="absolute top-2 right-2"
+            onClick={() => {
+              navigator.clipboard.writeText(luaScript);
+              toast({ title: "Copied!", description: "Lua script copied to clipboard" });
+            }}
+          >
+            <Copy className="mr-1 h-3 w-3" />Copy
+          </Button>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 
 // --- Trigger Types ---
 
