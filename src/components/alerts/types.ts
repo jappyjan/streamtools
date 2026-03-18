@@ -85,6 +85,7 @@ export interface AlertTypeConfig {
   soundDelay: number;   // ms, default 0
   messageDelay: number; // ms, default 0
   messageNumber?: number; // for nthMessage: fire on Nth message (default 1)
+  repeatNth?: boolean;    // for nthMessage: fire on every Nth message (default false)
 }
 
 export interface AlertsConfig {
