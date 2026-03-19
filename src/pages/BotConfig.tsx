@@ -109,24 +109,32 @@ function call_webhook(action, scene_name)
     obs.script_log(obs.LOG_INFO, "Bot " .. action .. " — Scene: " .. scene_name)
 end
 
+function check_scene_and_update()
+    local source = obs.obs_frontend_get_current_scene()
+    if source then
+        local scene_name = obs.obs_source_get_name(source)
+        obs.obs_source_release(source)
+
+        local should_be_active = should_bot_be_active(scene_name)
+        if should_be_active == nil then return end
+
+        if should_be_active and not bot_is_running then
+            bot_is_running = true
+            call_webhook("start", scene_name)
+        elseif not should_be_active and bot_is_running then
+            bot_is_running = false
+            call_webhook("stop", scene_name)
+        end
+    end
+end
+
 function on_event(event)
     if event == obs.OBS_FRONTEND_EVENT_SCENE_CHANGED then
-        local source = obs.obs_frontend_get_current_scene()
-        if source then
-            local scene_name = obs.obs_source_get_name(source)
-            obs.obs_source_release(source)
-
-            local should_be_active = should_bot_be_active(scene_name)
-            if should_be_active == nil then return end
-
-            if should_be_active and not bot_is_running then
-                bot_is_running = true
-                call_webhook("start", scene_name)
-            elseif not should_be_active and bot_is_running then
-                bot_is_running = false
-                call_webhook("stop", scene_name)
-            end
-        end
+        check_scene_and_update()
+    elseif event == obs.OBS_FRONTEND_EVENT_STREAMING_STARTED then
+        -- Prime bot state based on current scene when stream starts
+        obs.script_log(obs.LOG_INFO, "Stream started — checking scene for bot activation")
+        check_scene_and_update()
     end
 end
 
