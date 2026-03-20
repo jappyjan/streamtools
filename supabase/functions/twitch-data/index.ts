@@ -216,6 +216,7 @@ serve(async (req) => {
       .from('twitch_connections')
       .select('*')
       .eq('user_id', userId)
+      .eq('label', 'primary')
       .single();
 
     if (fetchError || !connectionRaw) {
