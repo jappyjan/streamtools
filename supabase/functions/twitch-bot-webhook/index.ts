@@ -387,7 +387,7 @@ async function sendChatMessage(
     body: JSON.stringify({
       broadcaster_id: broadcasterId,
       sender_id: twitchUserId,
-      message: `🤖 ${message}`,
+      message,
     }),
   });
 
@@ -505,11 +505,6 @@ serve(async (req) => {
         const broadcasterId = event.broadcaster_user_id;
         const chatterUserId = event.chatter_user_id;
 
-        // Don't respond to bot's own messages
-        if (chatterUserId === broadcasterId && chatMessage.startsWith("🤖")) {
-          return new Response("OK", { status: 200, headers: corsHeaders });
-        }
-
         // Get connection for sending messages — use sendConnectionId from config if set, else primary
         let connRaw: any = null;
         const sendConnectionId = config?.sendConnectionId;
@@ -520,6 +515,12 @@ serve(async (req) => {
         if (!connRaw) {
           const { data } = await supabase.from("twitch_connections").select("*").eq("user_id", widget.user_id).eq("label", "primary").single();
           connRaw = data;
+        }
+
+        // Don't respond to bot's own messages (ID-based check)
+        const senderTwitchId = connRaw?.twitch_user_id || broadcasterId;
+        if (chatterUserId === senderTwitchId) {
+          return new Response("OK", { status: 200, headers: corsHeaders });
         }
 
         let configUpdated = false;
