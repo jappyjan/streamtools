@@ -144,7 +144,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      increment_chat_count: {
+        Args: { p_chat_entry: Json; p_chatter_id: string; p_widget_id: string }
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never
