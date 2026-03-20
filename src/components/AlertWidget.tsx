@@ -14,27 +14,41 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
   const config = normalizeAlertsConfig(rawConfig);
   const [queue, setQueue] = useState<AlertEvent[]>([]);
   const [current, setCurrent] = useState<AlertEvent | null>(null);
-  const processingRef = useRef(false);
   const chatCountsRef = useRef<Record<string, number>>({});
   const configRef = useRef(config);
   configRef.current = config;
+  const activeSoundsRef = useRef<Set<HTMLAudioElement>>(new Set());
 
   // Process alert queue
   useEffect(() => {
-    if (current || queue.length === 0 || processingRef.current) return;
-    processingRef.current = true;
+    if (current || queue.length === 0) return;
     const next = queue[0];
     setQueue(q => q.slice(1));
     setCurrent(next);
-    processingRef.current = false;
   }, [queue, current]);
 
   const handleAlertComplete = useCallback(() => setCurrent(null), []);
 
-  // Fire-and-forget sound playback (bypasses the serial alert queue)
+  // Fire-and-forget sound playback with GC protection and concurrency cap
   const playSoundImmediate = useCallback((soundUrl: string) => {
+    const active = activeSoundsRef.current;
+    if (active.size >= 5) {
+      console.warn('[AlertWidget] Sound cap reached, skipping');
+      return;
+    }
     const audio = new Audio(soundUrl);
-    audio.play().catch(() => {});
+    active.add(audio);
+    audio.onended = () => active.delete(audio);
+    audio.onerror = (e) => {
+      console.error('[AlertWidget] Audio load error:', e);
+      active.delete(audio);
+    };
+    audio.play().then(() => {
+      console.log('[AlertWidget] Sound playing:', soundUrl);
+    }).catch((err) => {
+      console.warn('[AlertWidget] Sound play failed (autoplay?):', err.message);
+      active.delete(audio);
+    });
   }, []);
 
   // Check if an alert type is "sound-only" (no visuals)
@@ -48,6 +62,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
     // Sound-only alerts bypass the queue entirely
     if (isSoundOnly(typeConfig)) {
+      console.log('[AlertWidget] Sound-only fast path for', event.type);
       playSoundImmediate(typeConfig.soundUrl);
       return;
     }
