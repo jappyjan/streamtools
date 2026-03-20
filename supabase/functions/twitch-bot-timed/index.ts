@@ -246,7 +246,8 @@ This is a heartbeat check. Decide: should you say something to keep the chat ali
 async function sendChatMessage(
   supabase: any,
   userId: string,
-  twitchUserId: string,
+  broadcasterId: string,
+  senderId: string,
   message: string,
   connRaw: any,
 ): Promise<boolean> {
@@ -273,8 +274,8 @@ async function sendChatMessage(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      broadcaster_id: twitchUserId,
-      sender_id: twitchUserId,
+      broadcaster_id: broadcasterId,
+      sender_id: senderId,
       message: `🤖 ${message}`,
     }),
   });

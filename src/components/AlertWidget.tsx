@@ -93,7 +93,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
         if (messageType === 'session_keepalive') {
           if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-          keepaliveTimeout = setTimeout(() => ws?.close(), 15000);
+          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout, reconnecting'); ws?.close(); }, keepaliveMs);
         }
 
         if (messageType === 'notification') {
