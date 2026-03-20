@@ -105,9 +105,9 @@ serve(async (req) => {
 
     const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
     const token = authHeader.replace('Bearer ', '');
-    const { data: claimsData, error: claimsError } = await supabaseAuth.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims) throw new Error('Unauthorized');
-    const userId = claimsData.claims.sub as string;
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser(token);
+    if (userError || !user) throw new Error('Unauthorized');
+    const userId = user.id;
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { action, widget_id } = await req.json();
