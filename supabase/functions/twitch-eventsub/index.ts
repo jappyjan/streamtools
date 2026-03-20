@@ -55,19 +55,38 @@ async function refreshTokenIfNeeded(supabase: any, userId: string, connection: a
   return connection.access_token;
 }
 
-const EVENT_TYPES = [
-  { type: 'channel.follow', version: '2', condition: (id: string) => ({ broadcaster_user_id: id, moderator_user_id: id }) },
-  { type: 'channel.subscribe', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.subscription.message', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.subscription.gift', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.cheer', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.raid', version: '1', condition: (id: string) => ({ to_broadcaster_user_id: id }) },
-  { type: 'channel.hype_train.begin', version: '2', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.hype_train.end', version: '2', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'channel.chat.message', version: '1', condition: (id: string) => ({ broadcaster_user_id: id, user_id: id }) },
-  { type: 'stream.online', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
-  { type: 'stream.offline', version: '1', condition: (id: string) => ({ broadcaster_user_id: id }) },
+// All possible event types with their config key mapping
+const ALL_EVENT_TYPES = [
+  { type: 'channel.follow', version: '2', configKey: 'follow', condition: (id: string) => ({ broadcaster_user_id: id, moderator_user_id: id }) },
+  { type: 'channel.subscribe', version: '1', configKey: 'subscription', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.subscription.message', version: '1', configKey: 'resub', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.subscription.gift', version: '1', configKey: 'giftSub', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.cheer', version: '1', configKey: 'cheer', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.raid', version: '1', configKey: 'raid', condition: (id: string) => ({ to_broadcaster_user_id: id }) },
+  { type: 'channel.hype_train.begin', version: '2', configKey: 'hypeTrainBegin', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.hype_train.end', version: '2', configKey: 'hypeTrainEnd', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'channel.chat.message', version: '1', configKey: 'nthMessage', condition: (id: string) => ({ broadcaster_user_id: id, user_id: id }) },
+  { type: 'stream.online', version: '1', configKey: '_nthMessageHelper', condition: (id: string) => ({ broadcaster_user_id: id }) },
+  { type: 'stream.offline', version: '1', configKey: '_nthMessageHelper', condition: (id: string) => ({ broadcaster_user_id: id }) },
 ];
+
+function getEnabledEventTypes(widgetConfig: any): typeof ALL_EVENT_TYPES {
+  const alertTypes = widgetConfig?.alertTypes || {};
+
+  return ALL_EVENT_TYPES.filter(et => {
+    // stream.online/offline are helpers for nthMessage count resets
+    if (et.configKey === '_nthMessageHelper') {
+      return alertTypes.nthMessage?.enabled === true;
+    }
+    // channel.chat.message is needed for nthMessage
+    if (et.configKey === 'nthMessage') {
+      return alertTypes.nthMessage?.enabled === true;
+    }
+    // Standard alert types
+    const tc = alertTypes[et.configKey];
+    return tc?.enabled === true;
+  });
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
@@ -77,7 +96,6 @@ serve(async (req) => {
     try {
       body = await req.json();
     } catch {
-      // Empty body (health check) — return silently
       return new Response(JSON.stringify({ status: 'ok' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
     const { widget_id, session_id } = body;
@@ -91,9 +109,20 @@ serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    // Get widget to find user_id
+    // Get widget to find user_id and config
     const { data: widget, error: widgetError } = await supabase.from('widgets').select('user_id, config').eq('id', widget_id).single();
     if (widgetError || !widget) throw new Error('Widget not found');
+
+    // Determine which event types to subscribe to based on config
+    const enabledEvents = getEnabledEventTypes(widget.config as any);
+    console.log('Enabled event types:', enabledEvents.map(e => e.type));
+
+    if (enabledEvents.length === 0) {
+      console.log('No alert types enabled, skipping all subscriptions');
+      return new Response(JSON.stringify({ subscriptions: [], broadcaster_id: null, message: 'No alert types enabled' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     // Get Twitch connection
     const { data: connRaw, error: connError } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
@@ -108,9 +137,9 @@ serve(async (req) => {
     const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at, label: connRaw.label };
     const accessToken = await refreshTokenIfNeeded(supabase, widget.user_id, connection);
 
-    // Create EventSub subscriptions
+    // Create EventSub subscriptions only for enabled types
     const results = [];
-    for (const eventType of EVENT_TYPES) {
+    for (const eventType of enabledEvents) {
       try {
         const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
           method: 'POST',
@@ -131,8 +160,8 @@ serve(async (req) => {
         if (res.ok) {
           results.push({ type: eventType.type, status: 'created' });
         } else if (res.status === 403) {
-          console.warn(`Skipping ${eventType.type}: missing required scope — user needs to reconnect Twitch with additional permissions`);
-          results.push({ type: eventType.type, status: 'skipped', reason: 'missing scope — reconnect Twitch with required permissions' });
+          console.warn(`Skipping ${eventType.type}: missing required scope`);
+          results.push({ type: eventType.type, status: 'skipped', reason: 'missing scope' });
         } else {
           console.error(`Failed to create ${eventType.type}:`, data);
           results.push({ type: eventType.type, status: 'error', error: data.message || data.error });
