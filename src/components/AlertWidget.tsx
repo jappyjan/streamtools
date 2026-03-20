@@ -176,12 +176,14 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
               const chatterName = p.chatter_user_name || p.chatter_user_login || '';
               chatCountsRef.current[chatterUserId] = (chatCountsRef.current[chatterUserId] || 0) + 1;
               const count = chatCountsRef.current[chatterUserId];
+              console.log(`[AlertWidget] Chat msg from ${chatterName} (count: ${count})`);
 
               const nthConfig = configRef.current.alertTypes.nthMessage;
               const n = nthConfig?.messageNumber ?? 1;
               const shouldFire = nthConfig?.repeatNth
                 ? (count % n === 0 && count > 0)
                 : (count === n);
+              console.log(`[AlertWidget] nthMessage check: enabled=${nthConfig?.enabled}, n=${n}, count=${count}, repeat=${nthConfig?.repeatNth}, shouldFire=${shouldFire}`);
               if (nthConfig?.enabled && shouldFire) {
                 alertEvent = {
                   id: crypto.randomUUID(),
