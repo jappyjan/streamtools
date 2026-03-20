@@ -276,7 +276,7 @@ async function sendChatMessage(
     body: JSON.stringify({
       broadcaster_id: broadcasterId,
       sender_id: senderId,
-      message: `🤖 ${message}`,
+      message,
     }),
   });
 

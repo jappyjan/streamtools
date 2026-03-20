@@ -107,6 +107,7 @@ async function sendChatMessage(
     method: 'POST',
     headers: { 'Authorization': `Bearer ${accessToken}`, 'Client-Id': clientId, 'Content-Type': 'application/json' },
     body: JSON.stringify({ broadcaster_id: broadcasterId, sender_id: twitchUserId, message }),
+
   });
   if (!sendRes.ok) {
     console.error('Failed to send chat message:', await sendRes.text());

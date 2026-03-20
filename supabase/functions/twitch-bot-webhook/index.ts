@@ -387,7 +387,7 @@ async function sendChatMessage(
     body: JSON.stringify({
       broadcaster_id: broadcasterId,
       sender_id: twitchUserId,
-      message: `🤖 ${message}`,
+      message,
     }),
   });
 
