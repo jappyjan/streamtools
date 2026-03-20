@@ -100,6 +100,7 @@ async function sendChatMessage(
     client_id: clientId, client_secret: clientSecret,
     access_token: accessTokenEnc, refresh_token: refreshToken,
     token_expires_at: connRaw.token_expires_at,
+    label: connRaw.label,
   };
   const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
   const sendRes = await fetch('https://api.twitch.tv/helix/chat/messages', {
