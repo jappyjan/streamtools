@@ -1,43 +1,40 @@
 
 
-## Replace Emoji-Based Loop Protection with ID-Based Check
+## Fix: Nth Message Sound Alerts Not Firing Reliably
 
-### Current Problem
-The bot ignores its own messages by checking `chatMessage.startsWith("🤖")` — fragile and requires prefixing every bot message with an emoji.
+### Root Cause
 
-### Better Approach
-We already know the bot's Twitch user ID. When `sendConnectionId` is configured, we can look up that connection's `twitch_user_id`. If not configured, the bot sends as the primary (broadcaster), whose ID is already in `event.broadcaster_user_id`. We simply skip any message where `chatterUserId` matches the resolved sender ID.
+The alert system uses a **serial queue** — only one alert displays at a time, and each blocks for its full `duration` (1 second in your config). In active chat, messages arrive faster than the queue can drain:
 
-### Changes
+1. Message 1 arrives → alert created, starts playing (1s duration)
+2. Messages 2, 3, 4 arrive during that 1 second → queued
+3. Each queued alert takes 1 second to process
+4. Queue grows faster than it drains → sounds play increasingly delayed, then the queue becomes enormous and alerts feel "missing"
 
-**`supabase/functions/twitch-bot-webhook/index.ts`**
-1. After resolving the send connection (lines 514-523), extract its `twitch_user_id`
-2. Replace the emoji check (line 509) with: `if (chatterUserId === senderTwitchId) return`
-3. Remove the `🤖` prefix from all `sendChatMessage` calls in this function
+For a "play sound on every chat message" use case, the serial visual-alert queue is the wrong model. You want **immediate, concurrent sound playback** — fire-and-forget without waiting for previous alerts to finish.
 
-**`supabase/functions/twitch-bot-timed/index.ts`**
-- Remove the `🤖` prefix from the message body in `sendChatMessage`
+### Fix
 
-**`supabase/functions/twitch-bot-control/index.ts`**
-- Remove the `🤖` prefix from welcome/goodbye messages
+**In `AlertWidget.tsx`** — Add a **sound-only fast path** for nthMessage alerts (or any alert with no visual media/text):
 
-### Logic sketch
-```typescript
-// Resolve who the bot sends as
-const senderTwitchId = sendConnectionId
-  ? (await getSendConnection(sendConnectionId)).twitch_user_id
-  : broadcasterId; // primary = broadcaster
+- When an nthMessage alert fires AND it has no image, no video, and an empty message template → play the sound immediately (fire-and-forget) without adding to the queue
+- This bypasses the serial queue entirely — sounds overlap naturally
+- Alerts that DO have visuals (image/video/text) still go through the normal queue
 
-// Skip bot's own messages
-if (chatterUserId === senderTwitchId) {
-  return new Response("OK", { status: 200, headers: corsHeaders });
-}
+```text
+channel.chat.message arrives
+  └─ shouldFire? yes
+     └─ has visuals (image/video/text)?
+        ├─ YES → addAlert(event) → normal queue → AlertRenderer
+        └─ NO (sound-only) → play sound immediately, skip queue
 ```
 
-The send connection lookup already happens a few lines later — we just move it earlier (or do a lightweight query for just `twitch_user_id` before the full decrypt).
+**Also fix a secondary issue**: the `messageTemplate` in your config is empty `""`, but even with no text to show, the AlertRenderer still occupies the queue for `duration` seconds doing nothing visible. The fast path eliminates this waste.
+
+### Implementation Detail
+
+Add a `playSoundImmediate` function in AlertWidget that creates an `Audio` element and plays it directly. In the `channel.chat.message` handler, check if the nthMessage config is "sound-only" (no videoUrl, no imageUrl, empty messageTemplate). If so, call `playSoundImmediate` instead of `addAlert`.
 
 ### Files Modified
-- `supabase/functions/twitch-bot-webhook/index.ts` — ID-based skip, remove emoji prefix
-- `supabase/functions/twitch-bot-timed/index.ts` — remove emoji prefix
-- `supabase/functions/twitch-bot-control/index.ts` — remove emoji prefix
+- `src/components/AlertWidget.tsx` — sound-only fast path for nthMessage alerts
 
