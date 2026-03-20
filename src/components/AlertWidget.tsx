@@ -53,6 +53,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
     let ws: WebSocket | null = null;
     let keepaliveTimeout: ReturnType<typeof setTimeout> | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let keepaliveMs = 15000; // default, overridden by session_welcome
 
     const connect = () => {
       ws = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
