@@ -53,6 +53,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
     let ws: WebSocket | null = null;
     let keepaliveTimeout: ReturnType<typeof setTimeout> | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+    let keepaliveMs = 15000; // default, overridden by session_welcome
 
     const connect = () => {
       ws = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
@@ -68,7 +69,14 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
         if (messageType === 'session_welcome') {
           const sessionId = data.payload.session.id;
-          console.log('[AlertWidget] Session welcome, registering subscriptions...', { widgetId, sessionId });
+          const serverTimeout = data.payload.session.keepalive_timeout_seconds;
+          if (serverTimeout) {
+            keepaliveMs = (serverTimeout + 5) * 1000;
+          }
+          console.log('[AlertWidget] Session welcome, keepalive timeout:', keepaliveMs, 'ms, registering subscriptions...', { widgetId, sessionId });
+          // Start keepalive timer immediately after welcome
+          if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
+          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout after welcome, reconnecting'); ws?.close(); }, keepaliveMs);
           try {
             const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
               body: { widget_id: widgetId, session_id: sessionId },
@@ -85,7 +93,7 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
         if (messageType === 'session_keepalive') {
           if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-          keepaliveTimeout = setTimeout(() => ws?.close(), 15000);
+          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout, reconnecting'); ws?.close(); }, keepaliveMs);
         }
 
         if (messageType === 'notification') {
