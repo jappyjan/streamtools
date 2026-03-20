@@ -188,6 +188,15 @@ serve(async (req) => {
     const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget.id}`;
 
     if (shouldStart) {
+      // Clean up any existing subscriptions first (prevents orphaned subs)
+      const oldSubIds: string[] = config?.eventsubSubscriptionIds || [];
+      if (config?.eventsubSubscriptionId && !oldSubIds.includes(config.eventsubSubscriptionId)) {
+        oldSubIds.push(config.eventsubSubscriptionId);
+      }
+      if (oldSubIds.length > 0) {
+        await Promise.all(oldSubIds.filter(Boolean).map(id => deleteEventSubSubscription(appAccessToken, clientId, id)));
+      }
+
       // START: create EventSub subscriptions
       const evtWebhookSecret = generateWebhookSecret();
       const broadcasterId = connRaw.twitch_user_id;

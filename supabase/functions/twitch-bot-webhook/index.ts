@@ -600,16 +600,19 @@ serve(async (req) => {
           }
         }
 
+        // Only write trigger state changes (lastFiredAt, firedUsers, aiTriggers).
+        // Chat counts and history are already persisted atomically via RPC.
         if (configUpdated) {
+          // Re-read fresh config to avoid overwriting concurrent RPC changes
+          const { data: latestWidget } = await supabase.from("widgets").select("config").eq("id", widgetId).single();
+          const latestConfig = latestWidget?.config as any || config;
           await supabase
             .from("widgets")
             .update({
               config: {
-                ...config,
+                ...latestConfig,
                 triggers,
-                streamChatCounts,
                 nthMessageTriggers: nthTriggers,
-                recentChatHistory,
                 aiTriggers,
               },
             })
