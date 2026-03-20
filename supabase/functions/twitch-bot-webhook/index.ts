@@ -525,77 +525,22 @@ serve(async (req) => {
 
         let configUpdated = false;
 
-        // --- Increment stream chat count for this user ---
-        const streamChatCounts: Record<string, number> = config?.streamChatCounts || {};
-        streamChatCounts[chatterUserId] = (streamChatCounts[chatterUserId] || 0) + 1;
-        const userMessageCount = streamChatCounts[chatterUserId];
-        configUpdated = true; // always save updated counts
-
-        // --- Check nth message triggers ---
-        const nthTriggers: NthMessageTrigger[] = config?.nthMessageTriggers || [];
-        for (const trigger of nthTriggers) {
-          if (!trigger.enabled) continue;
-          if (userMessageCount !== trigger.messageNumber) continue;
-
-          // Check if already fired for this user (cooldownPerUser)
-          const firedUsers: string[] = trigger.firedUsers || [];
-          if (trigger.cooldownPerUser && firedUsers.includes(chatterUserId)) continue;
-
-          const responseText = buildResponse(trigger.response, username, chatMessage, userMessageCount);
-          if (connRaw) {
-            await sendChatMessage(
-              supabase,
-              widget.user_id,
-              broadcasterId,
-              connRaw.twitch_user_id,
-              connRaw,
-              responseText,
-            );
-          }
-
-          if (trigger.cooldownPerUser) {
-            trigger.firedUsers = [...firedUsers, chatterUserId];
-          }
-          configUpdated = true;
-          break; // only first matching nth trigger
+        // --- Atomically increment chat count and append to history via RPC ---
+        const chatEntry = { user: username, message: chatMessage, timestamp: Date.now() };
+        const { data: userMessageCount, error: rpcError } = await supabase.rpc('increment_chat_count', {
+          p_widget_id: widgetId,
+          p_chatter_id: chatterUserId,
+          p_chat_entry: chatEntry,
+        });
+        if (rpcError) {
+          console.error('RPC increment_chat_count error:', rpcError);
         }
 
-        // --- Check regular chat triggers ---
-        const triggers: BotTrigger[] = config?.triggers || [];
-        const now = Date.now();
-        for (const trigger of triggers) {
-          if (trigger.triggerType && trigger.triggerType !== "chat") continue;
-          if (!matchesTrigger(chatMessage, trigger)) continue;
-          if (trigger.cooldown > 0 && trigger.lastFiredAt) {
-            const elapsed = (now - trigger.lastFiredAt) / 1000;
-            if (elapsed < trigger.cooldown) continue;
-          }
-
-          const responseText = buildResponse(trigger.response, username, chatMessage);
-          if (connRaw) {
-            await sendChatMessage(
-              supabase,
-              widget.user_id,
-              broadcasterId,
-              connRaw.twitch_user_id,
-              connRaw,
-              responseText,
-            );
-          }
-
-          trigger.lastFiredAt = now;
-          configUpdated = true;
-          break;
-        }
-
-        // --- Maintain rolling chat history for AI triggers ---
-        const maxHistorySize = Math.max(...(config?.aiTriggers || []).map((t: AiTrigger) => t.historySize || 20), 20);
-        let recentChatHistory: ChatHistoryEntry[] = config?.recentChatHistory || [];
-        recentChatHistory.push({ user: username, message: chatMessage, timestamp: Date.now() });
-        if (recentChatHistory.length > maxHistorySize) {
-          recentChatHistory = recentChatHistory.slice(-maxHistorySize);
-        }
-        configUpdated = true;
+        // Re-read config after atomic update to get fresh state
+        const { data: freshWidget } = await supabase.from("widgets").select("config").eq("id", widgetId).single();
+        const freshConfig = freshWidget?.config as any || config;
+        const streamChatCounts = freshConfig.streamChatCounts || {};
+        let recentChatHistory: ChatHistoryEntry[] = freshConfig.recentChatHistory || [];
 
         // --- Check AI triggers (with optimistic locking to debounce rapid messages) ---
         const aiTriggers: AiTrigger[] = config?.aiTriggers || [];
@@ -609,12 +554,12 @@ serve(async (req) => {
           // Lazy-fetch stream context once for all AI triggers
           if (!streamContext && connRaw) {
             try {
-              const [clientId, , accessTokenEnc, refreshToken] = await Promise.all([
+              const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
                 decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
                 decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
               ]);
               const connection = {
-                client_id: clientId, client_secret: await decrypt(connRaw.client_secret),
+                client_id: clientId, client_secret: clientSecret,
                 access_token: accessTokenEnc, refresh_token: refreshToken,
                 token_expires_at: connRaw.token_expires_at,
                 label: connRaw.label,
@@ -655,16 +600,19 @@ serve(async (req) => {
           }
         }
 
+        // Only write trigger state changes (lastFiredAt, firedUsers, aiTriggers).
+        // Chat counts and history are already persisted atomically via RPC.
         if (configUpdated) {
+          // Re-read fresh config to avoid overwriting concurrent RPC changes
+          const { data: latestWidget } = await supabase.from("widgets").select("config").eq("id", widgetId).single();
+          const latestConfig = latestWidget?.config as any || config;
           await supabase
             .from("widgets")
             .update({
               config: {
-                ...config,
+                ...latestConfig,
                 triggers,
-                streamChatCounts,
                 nthMessageTriggers: nthTriggers,
-                recentChatHistory,
                 aiTriggers,
               },
             })

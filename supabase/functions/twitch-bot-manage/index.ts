@@ -105,9 +105,9 @@ serve(async (req) => {
 
     const supabaseAuth = createClient(supabaseUrl, supabaseAnonKey);
     const token = authHeader.replace('Bearer ', '');
-    const { data: claimsData, error: claimsError } = await supabaseAuth.auth.getClaims(token);
-    if (claimsError || !claimsData?.claims) throw new Error('Unauthorized');
-    const userId = claimsData.claims.sub as string;
+    const { data: { user }, error: userError } = await supabaseAuth.auth.getUser(token);
+    if (userError || !user) throw new Error('Unauthorized');
+    const userId = user.id;
 
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const { action, widget_id } = await req.json();
@@ -141,6 +141,15 @@ serve(async (req) => {
     const webhookUrl = `${supabaseUrl}/functions/v1/twitch-bot-webhook?widget_id=${widget_id}`;
 
     if (action === 'start') {
+      // Clean up any existing subscriptions first (Bug 7: prevents orphaned subs)
+      const oldSubIds: string[] = config?.eventsubSubscriptionIds || [];
+      if (config?.eventsubSubscriptionId && !oldSubIds.includes(config.eventsubSubscriptionId)) {
+        oldSubIds.push(config.eventsubSubscriptionId);
+      }
+      if (oldSubIds.length > 0) {
+        await Promise.all(oldSubIds.filter(Boolean).map(id => deleteEventSubSubscription(appAccessToken, clientId, id)));
+      }
+
       const webhookSecret = generateWebhookSecret();
       const broadcasterId = connRaw.twitch_user_id;
 
