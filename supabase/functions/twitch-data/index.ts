@@ -72,6 +72,7 @@ interface DecryptedConnection {
   token_expires_at: string;
   twitch_user_id: string;
   twitch_username: string;
+  label: string;
 }
 
 async function decryptConnection(connection: any): Promise<DecryptedConnection> {
