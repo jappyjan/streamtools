@@ -616,6 +616,7 @@ serve(async (req) => {
                 client_id: clientId, client_secret: await decrypt(connRaw.client_secret),
                 access_token: accessTokenEnc, refresh_token: refreshToken,
                 token_expires_at: connRaw.token_expires_at,
+                label: connRaw.label,
               };
               const accessToken = await refreshTokenIfNeeded(supabase, widget.user_id, connection);
               streamContext = await fetchStreamContext(broadcasterId, clientId, accessToken);
