@@ -69,7 +69,14 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
         if (messageType === 'session_welcome') {
           const sessionId = data.payload.session.id;
-          console.log('[AlertWidget] Session welcome, registering subscriptions...', { widgetId, sessionId });
+          const serverTimeout = data.payload.session.keepalive_timeout_seconds;
+          if (serverTimeout) {
+            keepaliveMs = (serverTimeout + 5) * 1000;
+          }
+          console.log('[AlertWidget] Session welcome, keepalive timeout:', keepaliveMs, 'ms, registering subscriptions...', { widgetId, sessionId });
+          // Start keepalive timer immediately after welcome
+          if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
+          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout after welcome, reconnecting'); ws?.close(); }, keepaliveMs);
           try {
             const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
               body: { widget_id: widgetId, session_id: sessionId },
