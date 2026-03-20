@@ -83,22 +83,51 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
   useEffect(() => {
     if (!widgetId || !userId) return;
 
-    let ws: WebSocket | null = null;
+    let wsRef: WebSocket | null = null;
     let keepaliveTimeout: ReturnType<typeof setTimeout> | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
     let keepaliveMs = 15000; // default, overridden by session_welcome
+    let unmounted = false;
+    let isReconnectSession = false; // true when using reconnect_url (no re-registration needed)
 
-    const connect = () => {
-      ws = new WebSocket('wss://eventsub.wss.twitch.tv/ws');
+    const clearTimers = () => {
+      if (keepaliveTimeout) { clearTimeout(keepaliveTimeout); keepaliveTimeout = null; }
+      if (reconnectTimeout) { clearTimeout(reconnectTimeout); reconnectTimeout = null; }
+    };
+
+    const bumpLivenessTimer = (source: string) => {
+      if (unmounted) return;
+      if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
+      keepaliveTimeout = setTimeout(() => {
+        console.log(`[AlertWidget] Keepalive timeout (last bump: ${source}), reconnecting`);
+        wsRef?.close();
+      }, keepaliveMs);
+    };
+
+    const openSocket = (url: string) => {
+      // Close existing socket if any
+      if (wsRef) {
+        try { wsRef.onclose = null; wsRef.close(); } catch {}
+      }
+
+      const ws = new WebSocket(url);
+      wsRef = ws;
 
       ws.onopen = () => {
-        console.log('[AlertWidget] WebSocket connected to Twitch EventSub');
+        console.log('[AlertWidget] WebSocket connected to', url.substring(0, 60));
+        bumpLivenessTimer('onopen');
       };
 
       ws.onmessage = async (event) => {
-        const data = JSON.parse(event.data);
+        let data: any;
+        try {
+          data = JSON.parse(event.data);
+        } catch (e) {
+          console.error('[AlertWidget] Failed to parse WS message:', e);
+          return;
+        }
+
         const messageType = data.metadata?.message_type;
-        console.log('[AlertWidget] WS message type:', messageType);
 
         if (messageType === 'session_welcome') {
           const sessionId = data.payload.session.id;
@@ -106,30 +135,34 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
           if (serverTimeout) {
             keepaliveMs = (serverTimeout + 5) * 1000;
           }
-          console.log('[AlertWidget] Session welcome, keepalive timeout:', keepaliveMs, 'ms, registering subscriptions...', { widgetId, sessionId });
-          // Start keepalive timer immediately after welcome
-          if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout after welcome, reconnecting'); ws?.close(); }, keepaliveMs);
-          try {
-            const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
-              body: { widget_id: widgetId, session_id: sessionId },
-            });
-            if (error) {
-              console.error('[AlertWidget] EventSub invoke error:', error);
-            } else {
-              console.log('[AlertWidget] EventSub registered:', result);
+          console.log('[AlertWidget] Session welcome, keepalive:', keepaliveMs, 'ms, reconnect:', isReconnectSession);
+          bumpLivenessTimer('session_welcome');
+
+          // Only register subscriptions for fresh sessions, not reconnect sessions
+          if (!isReconnectSession) {
+            try {
+              const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
+                body: { widget_id: widgetId, session_id: sessionId },
+              });
+              if (error) {
+                console.error('[AlertWidget] EventSub invoke error:', error);
+              } else {
+                console.log('[AlertWidget] EventSub registered:', result);
+              }
+            } catch (e) {
+              console.error('[AlertWidget] Failed to register EventSub:', e);
             }
-          } catch (e) {
-            console.error('[AlertWidget] Failed to register EventSub:', e);
           }
+          // Reset flag after first welcome
+          isReconnectSession = false;
         }
 
         if (messageType === 'session_keepalive') {
-          if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-          keepaliveTimeout = setTimeout(() => { console.log('[AlertWidget] Keepalive timeout, reconnecting'); ws?.close(); }, keepaliveMs);
+          bumpLivenessTimer('session_keepalive');
         }
 
         if (messageType === 'notification') {
+          bumpLivenessTimer('notification');
           const eventType = data.metadata.subscription_type;
           const p = data.payload.event;
           let alertEvent: AlertEvent | null = null;
@@ -159,18 +192,14 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
             case 'channel.hype_train.end':
               alertEvent = { id: crypto.randomUUID(), type: 'hypeTrainEnd', username: '', level: p.level, total: p.total, timestamp: Date.now() };
               break;
-
-            // Stream session tracking for nth message
             case 'stream.online':
-              console.log('Stream online — resetting chat counts');
+              console.log('[AlertWidget] Stream online — resetting chat counts');
               chatCountsRef.current = {};
               break;
             case 'stream.offline':
-              console.log('Stream offline — clearing chat counts');
+              console.log('[AlertWidget] Stream offline — clearing chat counts');
               chatCountsRef.current = {};
               break;
-
-            // Chat message: track counts and fire nth message alerts
             case 'channel.chat.message': {
               const chatterUserId = p.chatter_user_id;
               const chatterName = p.chatter_user_name || p.chatter_user_login || '';
@@ -201,27 +230,48 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
         }
 
         if (messageType === 'session_reconnect') {
-          ws?.close();
-          ws = new WebSocket(data.payload.session.reconnect_url);
+          console.log('[AlertWidget] Session reconnect received, opening new socket');
+          bumpLivenessTimer('session_reconnect');
+          isReconnectSession = true;
+          openSocket(data.payload.session.reconnect_url);
         }
       };
 
       ws.onclose = (e) => {
         console.log('[AlertWidget] WebSocket closed, code:', e.code, 'reason:', e.reason);
-        reconnectTimeout = setTimeout(connect, 5000);
+        if (unmounted) return;
+        // Reconnect after 1s (fresh session, not a reconnect URL)
+        if (reconnectTimeout) clearTimeout(reconnectTimeout);
+        isReconnectSession = false;
+        reconnectTimeout = setTimeout(() => {
+          if (!unmounted) openSocket('wss://eventsub.wss.twitch.tv/ws');
+        }, 1000);
       };
 
       ws.onerror = (err) => console.error('[AlertWidget] WebSocket error:', err);
     };
 
-    connect();
+    openSocket('wss://eventsub.wss.twitch.tv/ws');
 
     return () => {
-      ws?.close();
-      if (keepaliveTimeout) clearTimeout(keepaliveTimeout);
-      if (reconnectTimeout) clearTimeout(reconnectTimeout);
+      unmounted = true;
+      clearTimers();
+      if (wsRef) { try { wsRef.onclose = null; wsRef.close(); } catch {} }
     };
   }, [widgetId, userId, addAlert]);
+
+  // Periodic cleanup of stale audio refs (OBS CEF may not fire ended events)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const active = activeSoundsRef.current;
+      for (const audio of active) {
+        if (audio.ended || audio.error) {
+          active.delete(audio);
+        }
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   return (
     <div className="w-full h-full">
