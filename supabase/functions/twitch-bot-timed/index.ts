@@ -395,25 +395,13 @@ serve(async (req) => {
         const elapsedMin = (now - lastHb) / 1000 / 60;
         if (elapsedMin < trigger.heartbeatMinutes) continue;
 
-        // Lazy-load connection
-        if (!connRaw) {
-          const sendConnectionId = config?.sendConnectionId;
-          if (sendConnectionId) {
-            const { data } = await supabase.from('twitch_connections').select('*').eq('id', sendConnectionId).eq('user_id', widget.user_id).single();
-            connRaw = data;
-          }
-          if (!connRaw) {
-            const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
-            connRaw = data;
-          }
-          if (!connRaw) { console.error(`No Twitch connection for user ${widget.user_id}`); break; }
-        }
+        if (!await loadConnections()) break;
 
-        // Fetch stream context
+        // Fetch stream context using primary connection
         let streamContext: StreamContext | undefined;
         try {
-          const { clientId, accessToken } = await getDecryptedConnection(connRaw, supabase, widget.user_id);
-          streamContext = await fetchStreamContext(connRaw.twitch_user_id, clientId, accessToken);
+          const { clientId, accessToken } = await getDecryptedConnection(primaryConnRaw, supabase, widget.user_id);
+          streamContext = await fetchStreamContext(primaryConnRaw.twitch_user_id, clientId, accessToken);
         } catch (e) { console.error('Failed to fetch stream context for heartbeat:', e); }
 
         const chatHistory: ChatHistoryEntry[] = config.recentChatHistory || [];
@@ -425,7 +413,7 @@ serve(async (req) => {
         );
 
         if (aiResponse) {
-          const success = await sendChatMessage(supabase, widget.user_id, connRaw.twitch_user_id, aiResponse, connRaw);
+          const success = await sendChatMessage(supabase, widget.user_id, primaryConnRaw.twitch_user_id, sendConnRaw.twitch_user_id, aiResponse, sendConnRaw);
           if (success) {
             totalSent++;
             console.log(`AI heartbeat for widget ${widget.id}: "${aiResponse.substring(0, 50)}..."`);
