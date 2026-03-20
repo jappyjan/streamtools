@@ -1,59 +1,49 @@
 
+Root-cause analysis (from code + backend logs):
+- Your DB config for `Message Sound` is correct (`nthMessage.enabled=true`, `messageNumber=1`, `repeatNth=true`, sound URL set).
+- `twitch-eventsub` logs show frequent re-registrations for the same two alert widgets every ~20–30s, which strongly indicates websocket churn/reconnect loops.
+- In `AlertWidget.tsx`, keepalive timeout is only reset on `session_keepalive`, not on normal `notification` messages. During active chat, keepalives may not arrive, so the socket can be closed even while healthy.
+- `session_reconnect` handling creates a new `WebSocket` without reattaching handlers (critical bug), which can leave a “connected-looking but non-processing” socket.
+- With two OBS alert sources, these reconnect bugs can cause event gaps and flaky nth-message sounds.
 
-## Fix: Nth Message Sound Alerts — Additional Causes
+Implementation plan (exhaustive fix set):
 
-### Investigation Results
+1) Harden websocket liveness in `src/components/AlertWidget.tsx`
+- Introduce a single `bumpLivenessTimer()` helper.
+- Call it on every inbound EventSub message (`session_welcome`, `session_keepalive`, `notification`, `session_reconnect`) instead of only keepalive.
+- Wrap JSON parsing and message handling in try/catch so one bad payload never kills processing.
 
-The sound-only fast path is correctly implemented and the DB config looks correct (`messageTemplate: ""`, `soundUrl` set, `repeatNth: true`, `messageNumber: 1`). However, there are several additional issues that could cause sounds to not play:
+2) Replace reconnect flow with a single socket lifecycle function
+- Refactor to `openSocket(url)` that always attaches `onopen/onmessage/onerror/onclose`.
+- On `session_reconnect`, call `openSocket(reconnect_url)` (not raw `new WebSocket(...)`).
+- Prevent duplicate reconnect timers and stale sockets (clear old timers before scheduling new reconnect).
+- Add `isUnmounted` guard so cleanup doesn’t spawn zombie reconnects.
 
-### Bug 1: Silent audio failures
+3) Reduce missed-event windows during reconnects
+- Lower reconnect delay for unexpected close (e.g. 1s with capped backoff) so gaps are smaller.
+- Ensure EventSub registration is only done when needed for fresh sessions; for reconnect URL sessions, preserve continuity and avoid unnecessary extra churn.
 
-`playSoundImmediate` swallows all errors with `.catch(() => {})`. If the browser blocks autoplay (no user gesture), or the sound URL fails to load, or the browser hits concurrent audio limits — you'd never know. The sound silently doesn't play.
+4) Reduce EventSub load to avoid hidden subscription pressure
+- In `supabase/functions/twitch-eventsub/index.ts`, build subscriptions from widget config instead of always creating all event types.
+  - Subscribe to `channel.chat.message` only if `nthMessage.enabled`.
+  - Subscribe to `stream.online/offline` only if `nthMessage.enabled` (for count resets).
+  - Subscribe follow/sub/etc only if those alert types are enabled.
+- Return explicit per-type status and surface non-created `channel.chat.message` in overlay logs.
 
-**Fix**: Add error logging and an `onerror` handler on the Audio element.
+5) Improve observability for this exact bug pattern
+- In `AlertWidget.tsx`, add concise logs for:
+  - socket opened/closed + reason,
+  - liveness timer reset source,
+  - `channel.chat.message` received,
+  - nth trigger decision + sound dispatch.
+- Keep current sound fast-path, but add optional periodic cleanup of stale `activeSoundsRef` entries in edge cases where media events don’t fire in OBS CEF.
 
-### Bug 2: Audio garbage collection
+Validation plan (must pass before closing):
+- Test with both OBS sources loaded simultaneously (`Arc Casette` + `Message Sound`).
+- Send burst chat, pause 2–5s, send again repeatedly for several minutes.
+- Confirm no dead period after pauses, and confirm `twitch-eventsub` registration logs are no longer cycling every ~20–30s.
+- Confirm nth-message sound keeps firing on every incoming message after idle intervals.
 
-`playSoundImmediate` creates `new Audio()` but doesn't hold a reference. The GC can collect the audio object before it finishes playing. Under rapid-fire messages, this becomes more likely.
-
-**Fix**: Keep a `Set<HTMLAudioElement>` ref of active audio objects. Add each to the set, remove on `ended` event. This prevents GC and also lets us limit concurrent sounds.
-
-### Bug 3: Browser concurrent audio limit
-
-Browsers typically limit concurrent media elements (~6-16 depending on browser). If messages arrive very fast, you can exhaust this limit and new sounds silently fail.
-
-**Fix**: Cap concurrent sound-only audio instances (e.g. max 5). If the limit is hit, skip or stop the oldest.
-
-### Bug 4: No diagnostic logging
-
-There's zero logging when an nth message alert fires or when a sound plays. Impossible to debug in production.
-
-**Fix**: Add `console.log` when:
-- A chat message increments a user's count
-- `shouldFire` evaluates to true
-- Sound is played via fast path
-- Sound play fails (with reason)
-
-### Bug 5: `processingRef` is a no-op
-
-Lines 17, 24-29: `processingRef.current` is set to `true` and immediately back to `false` in the same synchronous block. It never actually prevents anything. It's dead code but harmless.
-
-**Fix**: Remove it for clarity.
-
-### Implementation
-
-**File: `src/components/AlertWidget.tsx`**
-
-1. Replace `playSoundImmediate` with a robust version that:
-   - Maintains a `Set<HTMLAudioElement>` ref of active sounds
-   - Caps concurrent audio at 5
-   - Logs play/error/end events
-   - Cleans up on `ended` event
-
-2. Add diagnostic logging to the `channel.chat.message` handler
-
-3. Remove dead `processingRef` code
-
-### Files Modified
+Files to update:
 - `src/components/AlertWidget.tsx`
-
+- `supabase/functions/twitch-eventsub/index.ts`
