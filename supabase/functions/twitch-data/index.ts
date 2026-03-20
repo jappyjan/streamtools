@@ -72,6 +72,7 @@ interface DecryptedConnection {
   token_expires_at: string;
   twitch_user_id: string;
   twitch_username: string;
+  label: string;
 }
 
 async function decryptConnection(connection: any): Promise<DecryptedConnection> {
@@ -89,7 +90,8 @@ async function decryptConnection(connection: any): Promise<DecryptedConnection> 
     refresh_token,
     token_expires_at: connection.token_expires_at,
     twitch_user_id: connection.twitch_user_id,
-    twitch_username: connection.twitch_username
+    twitch_username: connection.twitch_username,
+    label: connection.label,
   };
 }
 
@@ -136,7 +138,8 @@ async function refreshTokenIfNeeded(
         refresh_token: encryptedRefreshToken,
         token_expires_at: newExpiresAt,
       })
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .eq('label', 'primary');
 
     return tokens.access_token;
   }
@@ -216,6 +219,7 @@ serve(async (req) => {
       .from('twitch_connections')
       .select('*')
       .eq('user_id', userId)
+      .eq('label', 'primary')
       .single();
 
     if (fetchError || !connectionRaw) {

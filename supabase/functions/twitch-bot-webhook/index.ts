@@ -59,7 +59,8 @@ async function refreshTokenIfNeeded(supabase: any, userId: string, connection: a
     await supabase
       .from("twitch_connections")
       .update({ access_token: encAccessToken, refresh_token: encRefreshToken, token_expires_at: newExpiresAt })
-      .eq("user_id", userId);
+      .eq("user_id", userId)
+      .eq("label", connection.label || "primary");
     return tokens.access_token;
   }
   return connection.access_token;
@@ -372,6 +373,7 @@ async function sendChatMessage(
     access_token: accessTokenEnc,
     refresh_token: refreshToken,
     token_expires_at: connRaw.token_expires_at,
+    label: connRaw.label,
   };
   const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
 
@@ -614,6 +616,7 @@ serve(async (req) => {
                 client_id: clientId, client_secret: await decrypt(connRaw.client_secret),
                 access_token: accessTokenEnc, refresh_token: refreshToken,
                 token_expires_at: connRaw.token_expires_at,
+                label: connRaw.label,
               };
               const accessToken = await refreshTokenIfNeeded(supabase, widget.user_id, connection);
               streamContext = await fetchStreamContext(broadcasterId, clientId, accessToken);

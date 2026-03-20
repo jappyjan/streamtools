@@ -49,7 +49,7 @@ async function refreshTokenIfNeeded(supabase: any, userId: string, connection: a
     const tokens = await res.json();
     const newExpiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
     const [encAccessToken, encRefreshToken] = await Promise.all([encrypt(tokens.access_token), encrypt(tokens.refresh_token)]);
-    await supabase.from('twitch_connections').update({ access_token: encAccessToken, refresh_token: encRefreshToken, token_expires_at: newExpiresAt }).eq('user_id', userId);
+    await supabase.from('twitch_connections').update({ access_token: encAccessToken, refresh_token: encRefreshToken, token_expires_at: newExpiresAt }).eq('user_id', userId).eq('label', connection.label || 'primary');
     return tokens.access_token;
   }
   return connection.access_token;
@@ -125,7 +125,7 @@ serve(async (req) => {
       decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
     ]);
 
-    const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
+    const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at, label: connRaw.label };
     await refreshTokenIfNeeded(supabase, userId, connection);
 
     // Get app access token
