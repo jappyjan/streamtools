@@ -90,7 +90,8 @@ async function decryptConnection(connection: any): Promise<DecryptedConnection> 
     refresh_token,
     token_expires_at: connection.token_expires_at,
     twitch_user_id: connection.twitch_user_id,
-    twitch_username: connection.twitch_username
+    twitch_username: connection.twitch_username,
+    label: connection.label,
   };
 }
 
