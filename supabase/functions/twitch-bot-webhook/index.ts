@@ -554,12 +554,12 @@ serve(async (req) => {
           // Lazy-fetch stream context once for all AI triggers
           if (!streamContext && connRaw) {
             try {
-              const [clientId, , accessTokenEnc, refreshToken] = await Promise.all([
+              const [clientId, clientSecret, accessTokenEnc, refreshToken] = await Promise.all([
                 decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
                 decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
               ]);
               const connection = {
-                client_id: clientId, client_secret: await decrypt(connRaw.client_secret),
+                client_id: clientId, client_secret: clientSecret,
                 access_token: accessTokenEnc, refresh_token: refreshToken,
                 token_expires_at: connRaw.token_expires_at,
                 label: connRaw.label,
