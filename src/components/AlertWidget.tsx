@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AlertRenderer from "./alerts/AlertRenderer";
-import type { AlertEvent, AlertsConfig } from "./alerts/types";
+import type { AlertEvent, AlertsConfig, AlertTypeConfig } from "./alerts/types";
 import { normalizeAlertsConfig } from "./alerts/types";
 
 interface AlertWidgetProps {
