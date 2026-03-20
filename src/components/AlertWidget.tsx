@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import AlertRenderer from "./alerts/AlertRenderer";
-import type { AlertEvent, AlertsConfig } from "./alerts/types";
+import type { AlertEvent, AlertsConfig, AlertTypeConfig } from "./alerts/types";
 import { normalizeAlertsConfig } from "./alerts/types";
 
 interface AlertWidgetProps {
@@ -31,11 +31,29 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
 
   const handleAlertComplete = useCallback(() => setCurrent(null), []);
 
+  // Fire-and-forget sound playback (bypasses the serial alert queue)
+  const playSoundImmediate = useCallback((soundUrl: string) => {
+    const audio = new Audio(soundUrl);
+    audio.play().catch(() => {});
+  }, []);
+
+  // Check if an alert type is "sound-only" (no visuals)
+  const isSoundOnly = useCallback((tc: AlertTypeConfig): boolean => {
+    return !tc.videoUrl && !tc.imageUrl && !tc.messageTemplate && !!tc.soundUrl;
+  }, []);
+
   const addAlert = useCallback((event: AlertEvent) => {
     const typeConfig = configRef.current.alertTypes[event.type];
     if (!typeConfig?.enabled) return;
+
+    // Sound-only alerts bypass the queue entirely
+    if (isSoundOnly(typeConfig)) {
+      playSoundImmediate(typeConfig.soundUrl);
+      return;
+    }
+
     setQueue(q => [...q, event]);
-  }, []);
+  }, [isSoundOnly, playSoundImmediate]);
 
   // Listen for broadcast test alerts
   useEffect(() => {
