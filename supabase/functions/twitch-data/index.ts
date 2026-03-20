@@ -136,7 +136,8 @@ async function refreshTokenIfNeeded(
         refresh_token: encryptedRefreshToken,
         token_expires_at: newExpiresAt,
       })
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .eq('label', 'primary');
 
     return tokens.access_token;
   }

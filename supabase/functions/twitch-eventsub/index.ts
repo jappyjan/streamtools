@@ -96,7 +96,7 @@ serve(async (req) => {
     if (widgetError || !widget) throw new Error('Widget not found');
 
     // Get Twitch connection
-    const { data: connRaw, error: connError } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).single();
+    const { data: connRaw, error: connError } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
     if (connError || !connRaw) throw new Error('No Twitch connection found');
 
     // Decrypt credentials
