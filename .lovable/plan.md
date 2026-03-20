@@ -1,27 +1,43 @@
 
 
-## Fix: Alerts Flaky + Bot Chat Bugs
+## Replace Emoji-Based Loop Protection with ID-Based Check
 
-### Issue 1: AlertWidget WebSocket reconnects too aggressively
+### Current Problem
+The bot ignores its own messages by checking `chatMessage.startsWith("🤖")` — fragile and requires prefixing every bot message with an emoji.
 
-The AlertWidget hardcodes a 15-second keepalive timeout. Twitch sends the actual `keepalive_timeout_seconds` in the `session_welcome` message, but the code ignores it and only starts the timeout after the first `session_keepalive` message. This causes unnecessary reconnects, which means brief windows where events are missed (alerts don't fire).
+### Better Approach
+We already know the bot's Twitch user ID. When `sendConnectionId` is configured, we can look up that connection's `twitch_user_id`. If not configured, the bot sends as the primary (broadcaster), whose ID is already in `event.broadcaster_user_id`. We simply skip any message where `chatterUserId` matches the resolved sender ID.
 
-**Fix in `src/components/AlertWidget.tsx`:**
-- Read `payload.session.keepalive_timeout_seconds` from the welcome message
-- Start the keepalive timeout immediately after welcome (with the correct duration + buffer)
-- Use `(keepalive_timeout_seconds + 5) * 1000` as the timeout instead of hardcoded 15000ms
-- This reduces unnecessary reconnects and avoids missing events
+### Changes
 
-### Issue 2: `twitch-bot-timed` uses wrong broadcaster_id with bot accounts
+**`supabase/functions/twitch-bot-webhook/index.ts`**
+1. After resolving the send connection (lines 514-523), extract its `twitch_user_id`
+2. Replace the emoji check (line 509) with: `if (chatterUserId === senderTwitchId) return`
+3. Remove the `🤖` prefix from all `sendChatMessage` calls in this function
 
-When a bot account is configured as the sender (`sendConnectionId`), the timed function uses the bot's `twitch_user_id` as both `broadcaster_id` AND `sender_id` in the Helix chat/messages API call. This is wrong — `broadcaster_id` must always be the streamer's channel ID (primary connection), while `sender_id` should be the bot account.
+**`supabase/functions/twitch-bot-timed/index.ts`**
+- Remove the `🤖` prefix from the message body in `sendChatMessage`
 
-**Fix in `supabase/functions/twitch-bot-timed/index.ts`:**
-- Always fetch the primary connection to get the broadcaster's `twitch_user_id`
-- Pass the primary's `twitch_user_id` as `broadcaster_id` and the send connection's `twitch_user_id` as `sender_id`
-- Update `sendChatMessage` signature to accept separate `broadcasterId` and `senderId` parameters (matching `twitch-bot-webhook` and `twitch-bot-control`)
+**`supabase/functions/twitch-bot-control/index.ts`**
+- Remove the `🤖` prefix from welcome/goodbye messages
+
+### Logic sketch
+```typescript
+// Resolve who the bot sends as
+const senderTwitchId = sendConnectionId
+  ? (await getSendConnection(sendConnectionId)).twitch_user_id
+  : broadcasterId; // primary = broadcaster
+
+// Skip bot's own messages
+if (chatterUserId === senderTwitchId) {
+  return new Response("OK", { status: 200, headers: corsHeaders });
+}
+```
+
+The send connection lookup already happens a few lines later — we just move it earlier (or do a lightweight query for just `twitch_user_id` before the full decrypt).
 
 ### Files Modified
-- `src/components/AlertWidget.tsx` — dynamic keepalive timeout from session welcome
-- `supabase/functions/twitch-bot-timed/index.ts` — fix broadcaster_id when using bot accounts
+- `supabase/functions/twitch-bot-webhook/index.ts` — ID-based skip, remove emoji prefix
+- `supabase/functions/twitch-bot-timed/index.ts` — remove emoji prefix
+- `supabase/functions/twitch-bot-control/index.ts` — remove emoji prefix
 
