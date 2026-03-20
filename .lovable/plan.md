@@ -1,40 +1,59 @@
 
 
-## Fix: Nth Message Sound Alerts Not Firing Reliably
+## Fix: Nth Message Sound Alerts — Additional Causes
 
-### Root Cause
+### Investigation Results
 
-The alert system uses a **serial queue** — only one alert displays at a time, and each blocks for its full `duration` (1 second in your config). In active chat, messages arrive faster than the queue can drain:
+The sound-only fast path is correctly implemented and the DB config looks correct (`messageTemplate: ""`, `soundUrl` set, `repeatNth: true`, `messageNumber: 1`). However, there are several additional issues that could cause sounds to not play:
 
-1. Message 1 arrives → alert created, starts playing (1s duration)
-2. Messages 2, 3, 4 arrive during that 1 second → queued
-3. Each queued alert takes 1 second to process
-4. Queue grows faster than it drains → sounds play increasingly delayed, then the queue becomes enormous and alerts feel "missing"
+### Bug 1: Silent audio failures
 
-For a "play sound on every chat message" use case, the serial visual-alert queue is the wrong model. You want **immediate, concurrent sound playback** — fire-and-forget without waiting for previous alerts to finish.
+`playSoundImmediate` swallows all errors with `.catch(() => {})`. If the browser blocks autoplay (no user gesture), or the sound URL fails to load, or the browser hits concurrent audio limits — you'd never know. The sound silently doesn't play.
 
-### Fix
+**Fix**: Add error logging and an `onerror` handler on the Audio element.
 
-**In `AlertWidget.tsx`** — Add a **sound-only fast path** for nthMessage alerts (or any alert with no visual media/text):
+### Bug 2: Audio garbage collection
 
-- When an nthMessage alert fires AND it has no image, no video, and an empty message template → play the sound immediately (fire-and-forget) without adding to the queue
-- This bypasses the serial queue entirely — sounds overlap naturally
-- Alerts that DO have visuals (image/video/text) still go through the normal queue
+`playSoundImmediate` creates `new Audio()` but doesn't hold a reference. The GC can collect the audio object before it finishes playing. Under rapid-fire messages, this becomes more likely.
 
-```text
-channel.chat.message arrives
-  └─ shouldFire? yes
-     └─ has visuals (image/video/text)?
-        ├─ YES → addAlert(event) → normal queue → AlertRenderer
-        └─ NO (sound-only) → play sound immediately, skip queue
-```
+**Fix**: Keep a `Set<HTMLAudioElement>` ref of active audio objects. Add each to the set, remove on `ended` event. This prevents GC and also lets us limit concurrent sounds.
 
-**Also fix a secondary issue**: the `messageTemplate` in your config is empty `""`, but even with no text to show, the AlertRenderer still occupies the queue for `duration` seconds doing nothing visible. The fast path eliminates this waste.
+### Bug 3: Browser concurrent audio limit
 
-### Implementation Detail
+Browsers typically limit concurrent media elements (~6-16 depending on browser). If messages arrive very fast, you can exhaust this limit and new sounds silently fail.
 
-Add a `playSoundImmediate` function in AlertWidget that creates an `Audio` element and plays it directly. In the `channel.chat.message` handler, check if the nthMessage config is "sound-only" (no videoUrl, no imageUrl, empty messageTemplate). If so, call `playSoundImmediate` instead of `addAlert`.
+**Fix**: Cap concurrent sound-only audio instances (e.g. max 5). If the limit is hit, skip or stop the oldest.
+
+### Bug 4: No diagnostic logging
+
+There's zero logging when an nth message alert fires or when a sound plays. Impossible to debug in production.
+
+**Fix**: Add `console.log` when:
+- A chat message increments a user's count
+- `shouldFire` evaluates to true
+- Sound is played via fast path
+- Sound play fails (with reason)
+
+### Bug 5: `processingRef` is a no-op
+
+Lines 17, 24-29: `processingRef.current` is set to `true` and immediately back to `false` in the same synchronous block. It never actually prevents anything. It's dead code but harmless.
+
+**Fix**: Remove it for clarity.
+
+### Implementation
+
+**File: `src/components/AlertWidget.tsx`**
+
+1. Replace `playSoundImmediate` with a robust version that:
+   - Maintains a `Set<HTMLAudioElement>` ref of active sounds
+   - Caps concurrent audio at 5
+   - Logs play/error/end events
+   - Cleans up on `ended` event
+
+2. Add diagnostic logging to the `channel.chat.message` handler
+
+3. Remove dead `processingRef` code
 
 ### Files Modified
-- `src/components/AlertWidget.tsx` — sound-only fast path for nthMessage alerts
+- `src/components/AlertWidget.tsx`
 
