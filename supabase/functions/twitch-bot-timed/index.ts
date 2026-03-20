@@ -338,9 +338,26 @@ serve(async (req) => {
       const triggers = config.triggers || [];
       let configUpdated = false;
 
-      // Get Twitch connection for this user (lazy, only if needed)
-      // Use sendConnectionId from config if set, else primary
-      let connRaw: any = null;
+      // Get Twitch connections for this user (lazy, only if needed)
+      let primaryConnRaw: any = null;
+      let sendConnRaw: any = null;
+
+      const loadConnections = async () => {
+        if (primaryConnRaw) return true;
+        // Always fetch primary for broadcaster_id
+        const { data: primary } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
+        if (!primary) { console.error(`No primary Twitch connection for user ${widget.user_id}`); return false; }
+        primaryConnRaw = primary;
+        // Fetch send connection if configured
+        const sendConnectionId = config?.sendConnectionId;
+        if (sendConnectionId) {
+          const { data: send } = await supabase.from('twitch_connections').select('*').eq('id', sendConnectionId).eq('user_id', widget.user_id).single();
+          sendConnRaw = send || primary;
+        } else {
+          sendConnRaw = primary;
+        }
+        return true;
+      };
 
       for (const trigger of triggers) {
         let shouldFire = false;
@@ -353,24 +370,9 @@ serve(async (req) => {
 
         if (!shouldFire) continue;
 
-        // Lazy-load connection
-        if (!connRaw) {
-          const sendConnectionId = config?.sendConnectionId;
-          if (sendConnectionId) {
-            const { data } = await supabase.from('twitch_connections').select('*').eq('id', sendConnectionId).eq('user_id', widget.user_id).single();
-            connRaw = data;
-          }
-          if (!connRaw) {
-            const { data } = await supabase.from('twitch_connections').select('*').eq('user_id', widget.user_id).eq('label', 'primary').single();
-            connRaw = data;
-          }
-          if (!connRaw) {
-            console.error(`No Twitch connection for user ${widget.user_id}`);
-            break;
-          }
-        }
+        if (!await loadConnections()) break;
 
-        const success = await sendChatMessage(supabase, widget.user_id, connRaw.twitch_user_id, trigger.response, connRaw);
+        const success = await sendChatMessage(supabase, widget.user_id, primaryConnRaw.twitch_user_id, sendConnRaw.twitch_user_id, trigger.response, sendConnRaw);
 
         if (success) {
           totalSent++;
