@@ -293,7 +293,7 @@ async function getDecryptedConnection(connRaw: any, supabase: any, userId: strin
     decrypt(connRaw.client_id), decrypt(connRaw.client_secret),
     decrypt(connRaw.access_token), decrypt(connRaw.refresh_token),
   ]);
-  const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at };
+  const connection = { client_id: clientId, client_secret: clientSecret, access_token: accessTokenEnc, refresh_token: refreshToken, token_expires_at: connRaw.token_expires_at, label: connRaw.label };
   const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
   return { clientId, accessToken };
 }
