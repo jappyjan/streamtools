@@ -261,6 +261,7 @@ async function sendChatMessage(
     access_token: accessTokenEnc,
     refresh_token: refreshToken,
     token_expires_at: connRaw.token_expires_at,
+    label: connRaw.label,
   };
   const accessToken = await refreshTokenIfNeeded(supabase, userId, connection);
 
