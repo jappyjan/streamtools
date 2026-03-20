@@ -1,49 +1,71 @@
 
-Root-cause analysis (from code + backend logs):
-- Your DB config for `Message Sound` is correct (`nthMessage.enabled=true`, `messageNumber=1`, `repeatNth=true`, sound URL set).
-- `twitch-eventsub` logs show frequent re-registrations for the same two alert widgets every ~20–30s, which strongly indicates websocket churn/reconnect loops.
-- In `AlertWidget.tsx`, keepalive timeout is only reset on `session_keepalive`, not on normal `notification` messages. During active chat, keepalives may not arrive, so the socket can be closed even while healthy.
-- `session_reconnect` handling creates a new `WebSocket` without reattaching handlers (critical bug), which can leave a “connected-looking but non-processing” socket.
-- With two OBS alert sources, these reconnect bugs can cause event gaps and flaky nth-message sounds.
 
-Implementation plan (exhaustive fix set):
+## Bot Widget Code Review — Issues Found
 
-1) Harden websocket liveness in `src/components/AlertWidget.tsx`
-- Introduce a single `bumpLivenessTimer()` helper.
-- Call it on every inbound EventSub message (`session_welcome`, `session_keepalive`, `notification`, `session_reconnect`) instead of only keepalive.
-- Wrap JSON parsing and message handling in try/catch so one bad payload never kills processing.
+### Bug 1: `refreshTokenIfNeeded` returns encrypted token instead of plaintext (all 4 edge functions)
 
-2) Replace reconnect flow with a single socket lifecycle function
-- Refactor to `openSocket(url)` that always attaches `onopen/onmessage/onerror/onclose`.
-- On `session_reconnect`, call `openSocket(reconnect_url)` (not raw `new WebSocket(...)`).
-- Prevent duplicate reconnect timers and stale sockets (clear old timers before scheduling new reconnect).
-- Add `isUnmounted` guard so cleanup doesn’t spawn zombie reconnects.
+In `refreshTokenIfNeeded`, when the token is NOT expired (the `else` branch on line 55-66 in each function), it returns `connection.access_token`. But by that point, the caller has already **decrypted** the access token and passed the **plaintext** value as `connection.access_token`. So the non-refresh path correctly returns plaintext.
 
-3) Reduce missed-event windows during reconnects
-- Lower reconnect delay for unexpected close (e.g. 1s with capped backoff) so gaps are smaller.
-- Ensure EventSub registration is only done when needed for fresh sessions; for reconnect URL sessions, preserve continuity and avoid unnecessary extra churn.
+However, in `twitch-bot-manage` (line 128-129), the decrypted access token is stored as `accessTokenEnc` (misleading name) and assigned to `connection.access_token`. The `refreshTokenIfNeeded` call's return value is **never used** — it refreshes tokens in DB but the function proceeds to use an app access token instead. This is harmless but wasteful.
 
-4) Reduce EventSub load to avoid hidden subscription pressure
-- In `supabase/functions/twitch-eventsub/index.ts`, build subscriptions from widget config instead of always creating all event types.
-  - Subscribe to `channel.chat.message` only if `nthMessage.enabled`.
-  - Subscribe to `stream.online/offline` only if `nthMessage.enabled` (for count resets).
-  - Subscribe follow/sub/etc only if those alert types are enabled.
-- Return explicit per-type status and surface non-created `channel.chat.message` in overlay logs.
+**Verdict**: Not a bug, but the variable name `accessTokenEnc` is misleading since it holds the decrypted plaintext. No fix needed.
 
-5) Improve observability for this exact bug pattern
-- In `AlertWidget.tsx`, add concise logs for:
-  - socket opened/closed + reason,
-  - liveness timer reset source,
-  - `channel.chat.message` received,
-  - nth trigger decision + sound dispatch.
-- Keep current sound fast-path, but add optional periodic cleanup of stale `activeSoundsRef` entries in edge cases where media events don’t fire in OBS CEF.
+### Bug 2: Race condition — config overwrites between concurrent webhook invocations
 
-Validation plan (must pass before closing):
-- Test with both OBS sources loaded simultaneously (`Arc Casette` + `Message Sound`).
-- Send burst chat, pause 2–5s, send again repeatedly for several minutes.
-- Confirm no dead period after pauses, and confirm `twitch-eventsub` registration logs are no longer cycling every ~20–30s.
-- Confirm nth-message sound keeps firing on every incoming message after idle intervals.
+This is the most serious issue. The `twitch-bot-webhook` function:
+1. Reads `config` from DB (line 419)
+2. Mutates it in memory (chat counts, trigger state, chat history)
+3. Writes the entire config back (line 658-671)
 
-Files to update:
-- `src/components/AlertWidget.tsx`
-- `supabase/functions/twitch-eventsub/index.ts`
+If two chat messages arrive simultaneously (common in active chat), both read the same config, both increment counts independently, and the last write wins — **losing data** from the other invocation. This causes:
+- Lost `streamChatCounts` increments (nth message triggers may not fire correctly)
+- Lost `recentChatHistory` entries (AI gets incomplete context)
+- Lost `lastFiredAt` updates (triggers could double-fire)
+
+**Fix**: Use a Supabase RPC function with `jsonb_set` for atomic increments instead of read-modify-write. At minimum, use an optimistic locking pattern (version column) or narrow the update to only the changed fields.
+
+### Bug 3: `twitch-bot-manage` uses `getClaims` which may not exist
+
+Line 108: `supabaseAuth.auth.getClaims(token)` — this is not a standard Supabase JS client method. The standard method is `getUser(token)`. If this works, it's likely a custom/newer API, but it could fail on certain Supabase versions.
+
+**Fix**: Replace with `supabase.auth.getUser(token)` which is the standard, documented approach.
+
+### Bug 4: `twitch-bot-webhook` double-decrypts `client_secret` for stream context
+
+Lines 612-618: The code decrypts `connRaw.client_secret` twice — once in the destructured array (index 1, discarded) and again explicitly on line 617. Wasteful but not a bug.
+
+### Bug 5: `twitch-bot-timed` fetches ALL bot widgets, not just active ones
+
+Line 311-314: Queries all bot widgets, then filters `botActive` in JS (line 329). Should filter in the query to reduce DB load.
+
+**Fix**: Add `.eq('config->>botActive', 'true')` or filter with a proper JSONB query. Actually, JSONB filtering in Supabase `.eq` on nested config is unreliable — the current JS filter is acceptable, but wasteful at scale.
+
+### Bug 6: `twitch-bot-control` scans all bot widgets to find matching secret
+
+Lines 141-150: Fetches up to 100 bot widgets and iterates to find the matching `webhookControlSecret`. This is a linear scan and won't scale. Also, if there are >100 bot widgets, it could miss the target.
+
+**Fix**: Not critical now but should eventually use a DB column or index for the control secret.
+
+### Bug 7: No old subscription cleanup before creating new ones (manage + control)
+
+When starting the bot via `twitch-bot-manage` or `twitch-bot-control`, old EventSub subscription IDs in the config are not deleted first. If the bot was previously stopped improperly (e.g., server crash), orphaned subscriptions remain on Twitch's side, consuming your subscription quota.
+
+**Fix**: Before creating new subscriptions, delete any existing ones from `config.eventsubSubscriptionIds`.
+
+### Bug 8: `twitch-bot-webhook` AI trigger — optimistic lock then final write overwrites
+
+Lines 631-637: The AI trigger does an optimistic lock write of `lastFiredAt`. Then lines 658-671 do a SECOND write of the full config. The second write re-includes the AI trigger state, so the optimistic lock write was redundant (the final write supersedes it). Not a bug per se, but it means the "optimistic lock" is only effective during the AI API call window — which is the intent, so this is correct.
+
+### Summary of actionable fixes (priority order)
+
+1. **Race condition on config writes** (Bug 2) — Most impactful. Use atomic DB operations for `streamChatCounts` and `recentChatHistory` instead of read-modify-write.
+2. **Clean up old subscriptions before creating new ones** (Bug 7) — Prevents subscription quota exhaustion.
+3. **Replace `getClaims` with `getUser`** (Bug 3) — Reliability.
+4. **Limit 100 in control secret scan** (Bug 6) — Minor scalability concern.
+
+### Files to modify
+- `supabase/functions/twitch-bot-webhook/index.ts` — atomic config updates (Bug 2)
+- `supabase/functions/twitch-bot-manage/index.ts` — cleanup old subs (Bug 7), fix auth (Bug 3)
+- `supabase/functions/twitch-bot-control/index.ts` — cleanup old subs (Bug 7)
+- New DB migration — create an RPC function for atomic chat count increment
+
