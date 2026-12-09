@@ -40,10 +40,11 @@ const defaultStyleConfig: ChatStyleConfig = {
 interface ChatWidgetProps {
   config: ChatConfig;
   isPreview?: boolean;
-  userId?: string;
+  /** Overlay widget id; enables stream-status polling (clears chat when the stream goes live). */
+  widgetId?: string;
 }
 
-export default function ChatWidget({ config, isPreview = false, userId }: ChatWidgetProps) {
+export default function ChatWidget({ config, isPreview = false, widgetId }: ChatWidgetProps) {
   const style = { ...defaultStyleConfig, ...(config.style || {}) };
 
   const containerStyle: React.CSSProperties = {
@@ -71,7 +72,7 @@ export default function ChatWidget({ config, isPreview = false, userId }: ChatWi
         style={style}
         containerWidth={isPreview ? window.innerWidth : config.width}
         containerHeight={isPreview ? window.innerHeight : config.height}
-        userId={userId}
+        widgetId={widgetId}
       />
     </div>
   );

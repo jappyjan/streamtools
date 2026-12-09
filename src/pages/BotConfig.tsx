@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
+import { convex, convexSiteUrl, errorMessage } from "@/lib/convex";
+import { api } from "@convex/_generated/api";
+
+// HTTP endpoint OBS calls to start/stop the bot (served by Convex, see convex/http.ts).
+const BOT_CONTROL_URL = `${convexSiteUrl}/twitch-bot-control`;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -350,7 +355,7 @@ export default function BotConfig() {
   }, [user, id, navigate]);
 
   const fetchWidget = async () => {
-    const { data, error } = await supabase.from("widgets").select("*").eq("id", id).eq("user_id", user?.id).single();
+    const { data, error } = await widgetsApi.fetchOwnWidget(id!);
     if (error || !data) {
       toast({ variant: "destructive", title: "Error", description: "Widget not found" });
       navigate("/dashboard");
@@ -367,10 +372,10 @@ export default function BotConfig() {
 
   const saveConfig = async () => {
     setSaving(true);
-    const { error } = await supabase.from("widgets").update({
+    const { error } = await widgetsApi.updateWidget(id!, {
       name,
       config: JSON.parse(JSON.stringify(config)),
-    }).eq("id", id);
+    });
     if (error) toast({ variant: "destructive", title: "Error", description: "Failed to save" });
     else toast({ title: "Saved", description: "Bot configuration saved" });
     setSaving(false);
@@ -502,28 +507,13 @@ export default function BotConfig() {
   const nthMessageTriggers = config.nthMessageTriggers || [];
   const aiTriggers = config.aiTriggers || [];
 
-  const parseInvokeErrorMessage = async (err: any): Promise<string> => {
-    const fallback = err?.message || "Failed to toggle bot";
-    const context = err?.context;
-    if (!context || typeof context.text !== "function") return fallback;
-    try {
-      const raw = await context.text();
-      if (!raw) return fallback;
-      try {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.error === "string") return parsed.error;
-        if (typeof parsed?.message === "string") return parsed.message;
-      } catch { /* ignore */ }
-      return raw;
-    } catch { return fallback; }
-  };
 
   const toggleBot = async (start: boolean) => {
     setSaving(true);
-    const { error: saveError } = await supabase.from("widgets").update({
+    const { error: saveError } = await widgetsApi.updateWidget(id!, {
       name,
       config: JSON.parse(JSON.stringify(config)),
-    }).eq("id", id);
+    });
     setSaving(false);
     if (saveError) {
       toast({ variant: "destructive", title: "Error", description: "Failed to save before toggling bot" });
@@ -532,11 +522,7 @@ export default function BotConfig() {
 
     setToggling(true);
     try {
-      const { data, error } = await supabase.functions.invoke('twitch-bot-manage', {
-        body: { action: start ? 'start' : 'stop', widget_id: id },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
+      const data = await convex.action(api.twitch.manageBot, { action: start ? 'start' : 'stop', widgetId: id! });
 
       setConfig(prev => ({
         ...prev,
@@ -546,7 +532,7 @@ export default function BotConfig() {
       toast({ title: start ? "Bot Started" : "Bot Stopped", description: start ? "Bot is now monitoring chat" : "Bot has been stopped" });
       fetchWidget();
     } catch (err: any) {
-      const msg = await parseInvokeErrorMessage(err);
+      const msg = errorMessage(err, "Failed to toggle bot");
       const needsReauth = /subscription missing proper authorization|auth must use app access token|missing required twitch scope|user:read:chat|user:write:chat/i.test(msg);
       if (needsReauth) {
         setShowReauthDialog(true);
@@ -907,6 +893,13 @@ export default function BotConfig() {
 
               {/* AI Triggers */}
               <TabsContent value="ai" className="space-y-4">
+                <div className="rounded-md bg-amber-500/10 border border-amber-500/30 p-3 text-xs flex gap-2">
+                  <AlertCircle className="h-4 w-4 text-amber-500 shrink-0" />
+                  <p className="text-muted-foreground">
+                    AI triggers are paused: they ran on Lovable's AI gateway, which isn't available after the move to Convex.
+                    Your AI trigger settings are kept and will work again once an AI provider is connected.
+                  </p>
+                </div>
                 <div className="flex justify-between items-center">
                   <p className="text-sm text-muted-foreground">AI-powered autonomous chat bot with custom personality</p>
                   <Button onClick={addAiTrigger} size="sm"><Plus className="mr-2 h-4 w-4" />Add AI Trigger</Button>
@@ -1073,7 +1066,7 @@ export default function BotConfig() {
                                 onClick={async () => {
                                   const newConfig = { ...config, testModeUntil: null };
                                   setConfig(newConfig);
-                                  await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                                  await widgetsApi.updateWidget(id!, { config: JSON.parse(JSON.stringify(newConfig)) });
                                   toast({ title: "Test mode disabled" });
                                 }}
                               >
@@ -1089,7 +1082,7 @@ export default function BotConfig() {
                                 const until = new Date(Date.now() + 10 * 60 * 1000).toISOString();
                                 const newConfig = { ...config, testModeUntil: until };
                                 setConfig(newConfig);
-                                await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                                await widgetsApi.updateWidget(id!, { config: JSON.parse(JSON.stringify(newConfig)) });
                                 toast({ title: "Test mode enabled", description: "Triggers will fire for 10 minutes even while offline" });
                               }}
                             >
@@ -1140,7 +1133,7 @@ export default function BotConfig() {
                       const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
                       const newConfig = { ...config, webhookControlSecret: secret };
                       setConfig(newConfig);
-                      await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                      await widgetsApi.updateWidget(id!, { config: JSON.parse(JSON.stringify(newConfig)) });
                       toast({ title: "Webhook secret generated", description: "You can now use the webhook URL to control this bot" });
                     }}
                   >
@@ -1153,7 +1146,7 @@ export default function BotConfig() {
                       <div className="flex gap-1">
                         <Input
                           readOnly
-                          value={`${window.location.origin.replace(/:\d+$/, '').replace('http://', 'https://')}/functions/v1/twitch-bot-control`}
+                          value={BOT_CONTROL_URL}
                           className="text-xs font-mono"
                           onClick={(e) => (e.target as HTMLInputElement).select()}
                         />
@@ -1161,8 +1154,7 @@ export default function BotConfig() {
                           variant="ghost"
                           size="icon"
                           onClick={() => {
-                            const baseUrl = import.meta.env.VITE_SUPABASE_URL || `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co`;
-                            navigator.clipboard.writeText(`${baseUrl}/functions/v1/twitch-bot-control`);
+                            navigator.clipboard.writeText(BOT_CONTROL_URL);
                             toast({ title: "Copied!" });
                           }}
                         >
@@ -1214,7 +1206,7 @@ export default function BotConfig() {
                           const secret = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
                           const newConfig = { ...config, webhookControlSecret: secret };
                           setConfig(newConfig);
-                          await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                          await widgetsApi.updateWidget(id!, { config: JSON.parse(JSON.stringify(newConfig)) });
                           toast({ title: "Secret regenerated", description: "Old secret is now invalid" });
                         }}
                       >
@@ -1227,7 +1219,7 @@ export default function BotConfig() {
                         onClick={async () => {
                           const newConfig = { ...config, webhookControlSecret: null };
                           setConfig(newConfig);
-                          await supabase.from("widgets").update({ config: JSON.parse(JSON.stringify(newConfig)) }).eq("id", id);
+                          await widgetsApi.updateWidget(id!, { config: JSON.parse(JSON.stringify(newConfig)) });
                           toast({ title: "Webhook revoked", description: "Webhook control is now disabled" });
                         }}
                       >
@@ -1237,10 +1229,7 @@ export default function BotConfig() {
 
                     {/* OBS Lua Script */}
                     <WebhookLuaScript
-                      webhookUrl={(() => {
-                        const baseUrl = import.meta.env.VITE_SUPABASE_URL || `https://${import.meta.env.VITE_SUPABASE_PROJECT_ID}.supabase.co`;
-                        return `${baseUrl}/functions/v1/twitch-bot-control`;
-                      })()}
+                      webhookUrl={BOT_CONTROL_URL}
                       secret={config.webhookControlSecret}
                     />
                   </>

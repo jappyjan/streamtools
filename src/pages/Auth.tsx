@@ -63,7 +63,7 @@ export default function Auth() {
     } else {
       toast({
         title: isSignUp ? "Account Created!" : "Welcome Back!",
-        description: isSignUp ? "You can now sign in." : "Successfully signed in.",
+        description: isSignUp ? "You are now signed in." : "Successfully signed in.",
       });
       if (isSignUp) {
         setIsSignUp(false);

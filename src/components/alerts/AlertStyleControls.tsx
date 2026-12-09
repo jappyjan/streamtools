@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, Upload, X, Video, Image, Volume2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { uploadFile as uploadToStorage } from "@/lib/upload";
+import { errorMessage } from "@/lib/convex";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import type { AlertsConfig, AlertTypeConfig, AlertType, Transition, MessageStyle } from "./types";
@@ -144,15 +145,12 @@ function AlertTypeSection({
   const hasVideo = !!typeConfig.videoUrl;
 
   const uploadFile = async (file: File): Promise<string | null> => {
-    const ext = file.name.split('.').pop() || 'bin';
-    const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-    const { error } = await supabase.storage.from('alert-media').upload(path, file);
-    if (error) {
-      toast({ variant: "destructive", title: "Upload failed", description: error.message });
+    try {
+      return await uploadToStorage(file);
+    } catch (error) {
+      toast({ variant: "destructive", title: "Upload failed", description: errorMessage(error, "Upload failed") });
       return null;
     }
-    const { data } = supabase.storage.from('alert-media').getPublicUrl(path);
-    return data.publicUrl;
   };
 
   const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {

@@ -1,7 +1,9 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
+import { convex } from "@/lib/convex";
+import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,7 +46,7 @@ export default function AlertsConfig() {
   }, [user, id, navigate]);
 
   const fetchWidget = async () => {
-    const { data, error } = await supabase.from("widgets").select("*").eq("id", id).eq("user_id", user?.id).single();
+    const { data, error } = await widgetsApi.fetchOwnWidget(id!);
     if (error || !data) { toast({ variant: "destructive", title: "Error", description: "Widget not found" }); navigate("/dashboard"); return; }
     setName(data.name);
     setConfig(normalizeAlertsConfig(data.config as unknown as AlertsConfigType));
@@ -53,7 +55,7 @@ export default function AlertsConfig() {
 
   const saveConfig = async () => {
     setSaving(true);
-    const { error } = await supabase.from("widgets").update({ name, config: JSON.parse(JSON.stringify(config)) }).eq("id", id);
+    const { error } = await widgetsApi.updateWidget(id!, { name, config: JSON.parse(JSON.stringify(config)) });
     if (error) toast({ variant: "destructive", title: "Error", description: "Failed to save" });
     else toast({ title: "Saved", description: "Alert configuration saved" });
     setSaving(false);
@@ -76,10 +78,7 @@ export default function AlertsConfig() {
     if (!activeType || !id) return;
     const data = testAlertData[activeType];
     const alertEvent = { ...data, id: crypto.randomUUID(), timestamp: Date.now() };
-    const channel = supabase.channel(`overlay-test-${id}`);
-    await channel.subscribe();
-    await channel.send({ type: 'broadcast', event: 'test-alert', payload: alertEvent });
-    supabase.removeChannel(channel);
+    await convex.mutation(api.testAlerts.send, { widgetId: id, payload: alertEvent });
     toast({ title: "Sent!", description: "Test alert sent to live overlay" });
   };
 

@@ -1,13 +1,5 @@
 project_id = "ajjyuynekxhcazzizsya"
 
-[functions.twitch-oauth]
-verify_jwt = false
-
-[functions.twitch-data]
-verify_jwt = false
-
-[functions.twitch-eventsub]
-verify_jwt = false
-
-[functions.twitch-bot-control]
+# Temporary: one-time data export for the Convex migration (see MIGRATION.md).
+[functions.export-for-convex]
 verify_jwt = false

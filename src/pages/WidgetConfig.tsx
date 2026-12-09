@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -49,12 +49,7 @@ export default function WidgetConfig() {
   }, [id, user, navigate]);
 
   const fetchWidget = async () => {
-    const { data, error } = await supabase
-      .from("widgets")
-      .select("*")
-      .eq("id", id)
-      .eq("user_id", user?.id)
-      .single();
+    const { data, error } = await widgetsApi.fetchOwnWidget(id!);
 
     if (error || !data) {
       toast({
@@ -72,10 +67,7 @@ export default function WidgetConfig() {
   const updateWidget = async (updates: Partial<WidgetData>) => {
     if (!widget) return;
 
-    const { error } = await supabase
-      .from("widgets")
-      .update(updates)
-      .eq("id", widget.id);
+    const { error } = await widgetsApi.updateWidget(widget.id, updates);
 
     if (error) {
       toast({

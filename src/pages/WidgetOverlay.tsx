@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { useAction, useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import TimerWidget from "@/components/TimerWidget";
 import CreditsWidget from "@/components/CreditsWidget";
 import SceneWidget from "@/components/SceneWidget";
@@ -15,51 +16,28 @@ interface WidgetData {
 
 export default function WidgetOverlay() {
   const { id } = useParams();
-  const [widget, setWidget] = useState<WidgetData | null>(null);
+  // Live query: re-renders whenever the widget is saved in the editor.
+  // The server also fills in the chat channel from the user's Twitch settings.
+  const widget = useQuery(api.widgets.getPublic, id ? { id } : "skip") as (WidgetData & { id: string }) | null | undefined;
+  const getTwitchData = useAction(api.twitch.getData);
   const [twitchData, setTwitchData] = useState<Record<string, any[]>>({});
 
   useEffect(() => {
     document.body.classList.add('overlay-body');
-    fetchWidget();
-    setupRealtimeSubscription();
     return () => { document.body.classList.remove('overlay-body'); };
   }, [id]);
 
-  const setupRealtimeSubscription = () => {
-    const channel = supabase.channel(`widget-${id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'widgets', filter: `id=eq.${id}` }, (payload) => { setWidget(payload.new as WidgetData); }).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  };
-
-  const fetchWidget = async () => {
-    const { data } = await supabase.from("widgets").select("type, config, user_id").eq("id", id).single();
-    if (data) {
-      let widgetData = data as WidgetData;
-      
-      // For chat widgets, resolve channel from user_settings if not set
-      if (data.type === 'chat' && !(data.config as any)?.channel) {
-        const { data: settings } = await supabase
-          .from("user_settings")
-          .select("twitch_username")
-          .eq("user_id", data.user_id)
-          .maybeSingle();
-        if (settings?.twitch_username) {
-          widgetData = { ...widgetData, config: { ...widgetData.config, channel: settings.twitch_username } };
-        }
-      }
-      
-      setWidget(widgetData);
-      if (data.type === 'credits') fetchTwitchData(data.user_id, data.config);
-    }
-  };
-
-  const fetchTwitchData = async (userId: string, config: any) => {
-    const enabledTypes = config.sections?.filter((s: any) => s.enabled && s.dataType !== 'custom').map((s: any) => s.dataType) || [];
+  // Credits data is fetched once per page load, like before.
+  const isCredits = widget?.type === 'credits';
+  useEffect(() => {
+    if (!isCredits || !widget || !id) return;
+    const enabledTypes = widget.config.sections?.filter((s: any) => s.enabled && s.dataType !== 'custom').map((s: any) => s.dataType) || [];
     if (enabledTypes.length === 0) return;
-    try {
-      const { data } = await supabase.functions.invoke('twitch-data', { body: { user_id: userId, data_types: enabledTypes } });
-      if (data) setTwitchData(data);
-    } catch (e) { console.error('Failed to fetch Twitch data:', e); }
-  };
+    getTwitchData({ widgetId: id, dataTypes: enabledTypes })
+      .then((data) => setTwitchData(data))
+      .catch((e) => console.error('Failed to fetch Twitch data:', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isCredits, id]);
 
   if (!widget) return null;
 
@@ -70,9 +48,9 @@ export default function WidgetOverlay() {
       case 'scene':
         return <SceneWidget config={widget.config} />;
       case 'chat':
-        return <ChatWidget config={widget.config} userId={widget.user_id} />;
+        return <ChatWidget config={widget.config} widgetId={widget.id} />;
       case 'alerts':
-        return <AlertWidget config={widget.config as any} widgetId={id} userId={widget.user_id} />;
+        return <AlertWidget config={widget.config as any} widgetId={widget.id} userId={widget.user_id} />;
       case 'bot':
         return null;
       default:

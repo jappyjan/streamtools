@@ -1,7 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
+import { uploadFile, deleteUploadedFile } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -65,7 +66,7 @@ export default function SceneConfig() {
 
   const fetchWidget = async () => {
     try {
-      const { data, error } = await supabase.from("widgets").select("*").eq("id", id).single();
+      const { data, error } = await widgetsApi.fetchOwnWidget(id!);
       if (error) throw error;
       const rawConfig = data.config as any;
       const config: SceneConfigType = {
@@ -83,7 +84,8 @@ export default function SceneConfig() {
   const saveConfig = useCallback(async (newConfig: SceneConfigType) => {
     if (!widget) return;
     try {
-      await supabase.from("widgets").update({ config: newConfig as any, updated_at: new Date().toISOString() }).eq("id", id);
+      const { error } = await widgetsApi.updateWidget(id!, { config: newConfig });
+      if (error) throw error;
     } catch (err) {
       toast({ variant: "destructive", title: "Error", description: "Failed to save changes" });
     }
@@ -110,7 +112,7 @@ export default function SceneConfig() {
   const handleNameChange = async (name: string) => {
     if (!widget) return;
     setWidget({ ...widget, name });
-    await supabase.from("widgets").update({ name }).eq("id", id);
+    await widgetsApi.updateWidget(id!, { name });
   };
 
   // Image management
@@ -145,12 +147,9 @@ export default function SceneConfig() {
     if (!widget) return;
     const image = widget.config.images.find(img => img.id === imageId);
     
-    // Delete from storage if it's an uploaded image
-    if (image?.src?.includes('scene-images') && user) {
-      const path = image.src.split('/scene-images/')[1];
-      if (path) {
-        await supabase.storage.from('scene-images').remove([path]);
-      }
+    // Delete from storage if it's an uploaded image (no-op for external URLs)
+    if (image?.src && user) {
+      try { await deleteUploadedFile(image.src); } catch (err) { console.error('Delete error:', err); }
     }
     
     const newImages = widget.config.images.filter(img => img.id !== imageId);
@@ -163,20 +162,8 @@ export default function SceneConfig() {
     
     setUploading(true);
     try {
-      const fileExt = file.name.split('.').pop();
-      const fileName = `${crypto.randomUUID()}.${fileExt}`;
-      const filePath = `${user.id}/${fileName}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from('scene-images')
-        .upload(filePath, file);
-      
-      if (uploadError) throw uploadError;
-      
-      const { data: { publicUrl } } = supabase.storage
-        .from('scene-images')
-        .getPublicUrl(filePath);
-      
+      const publicUrl = await uploadFile(file);
+
       updateImage(imageId, { src: publicUrl });
       toast({ title: "Success", description: "Image uploaded successfully" });
     } catch (err) {

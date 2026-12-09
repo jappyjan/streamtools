@@ -1,73 +1,53 @@
-# Welcome to your Lovable project
+# StreamKit (streamtools)
 
-## Project info
+Stream overlays and a Twitch chat bot: timers, credits, scenes, chat, alerts and bot widgets you add to OBS as browser sources.
 
-**URL**: https://lovable.dev/projects/a87f4df0-3fcc-4a45-afc4-4e89a4b010f4
+Originally built with Lovable (Supabase backend). It now runs on:
 
-## How can I edit this code?
+- **Frontend:** Vite, React, TypeScript, shadcn/ui and Tailwind, hosted on Vercel
+- **Backend:** [Convex](https://convex.dev): database, auth ([Convex Auth](https://labs.convex.dev/auth), email + password), file storage, HTTP endpoints for Twitch webhooks, and a cron for timed bot messages
 
-There are several ways of editing your application.
+Moving from Lovable? See [MIGRATION.md](MIGRATION.md).
 
-**Use Lovable**
-
-Simply visit the [Lovable Project](https://lovable.dev/projects/a87f4df0-3fcc-4a45-afc4-4e89a4b010f4) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
+## Local development
 
 ```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+npm install
+npx convex dev          # first run: log in and create/link a Convex project; writes .env.local
+node scripts/setup-convex-env.mjs --site-url http://localhost:8080   # once per deployment
+npm run dev             # http://localhost:8080
 ```
 
-**Edit a file directly in GitHub**
+Keep `npx convex dev` running while you work. It pushes changes in `convex/` and regenerates `convex/_generated`.
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+## Project layout
 
-**Use GitHub Codespaces**
+| Path | What |
+| --- | --- |
+| `src/` | React app. `src/lib/convex.ts` creates the client; pages call `api.*` functions. |
+| `convex/schema.ts` | Tables: `widgets`, `twitchConnections`, `userSettings`, `files`, `testAlerts`, plus Convex Auth tables |
+| `convex/widgets.ts` | Widget CRUD; `getPublic` is the unauthenticated overlay query |
+| `convex/twitch.ts` | Twitch OAuth code exchange, credits data, alert EventSub registration, bot start/stop |
+| `convex/http.ts` | `/twitch-bot-webhook` (Twitch EventSub) and `/twitch-bot-control` (OBS start/stop) |
+| `convex/bot.ts`, `convex/crons.ts` | Chat bot triggers; interval and scheduled messages run every minute |
+| `convex/migration.ts` | One-time import from the old Supabase backend |
+| `supabase/functions/export-for-convex` | Temporary: the export side of the migration, run on Lovable Cloud. Delete it after migrating. |
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+## Environment variables (Convex deployment)
 
-## What technologies are used for this project?
+Set by `scripts/setup-convex-env.mjs`:
 
-This project is built with:
+| Name | Purpose |
+| --- | --- |
+| `JWT_PRIVATE_KEY`, `JWKS` | Convex Auth session signing |
+| `SITE_URL` | The frontend URL |
+| `TOKEN_ENCRYPTION_KEY` | AES key for stored Twitch client secrets and tokens. Don't rotate it, or stored connections become unreadable. |
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## Deploying
 
-## How can I deploy this project?
+Vercel runs `npx convex deploy --cmd 'npm run build'` (see `vercel.json`). That deploys the Convex functions, then builds the frontend against the production Convex URL. Vercel only needs one environment variable: `CONVEX_DEPLOY_KEY`, a production deploy key from the Convex dashboard.
 
-Simply open [Lovable](https://lovable.dev/projects/a87f4df0-3fcc-4a45-afc4-4e89a4b010f4) and click on Share -> Publish.
+## Notes
 
-## Can I connect a custom domain to my Lovable project?
-
-Yes, you can!
-
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
-
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+- **AI bot triggers are paused.** They used Lovable's AI gateway. Their settings are kept, and the bot editor shows a notice.
+- **Passwords use bcrypt** (custom `crypto` in `convex/auth.ts`), so accounts imported from Supabase keep their passwords.

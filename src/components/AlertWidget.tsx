@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
+import { convex } from "@/lib/convex";
 import AlertRenderer from "./alerts/AlertRenderer";
 import type { AlertEvent, AlertsConfig, AlertTypeConfig } from "./alerts/types";
 import { normalizeAlertsConfig } from "./alerts/types";
@@ -70,14 +72,16 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
     setQueue(q => [...q, event]);
   }, [isSoundOnly, playSoundImmediate]);
 
-  // Listen for broadcast test alerts
+  // Listen for "Test on Overlay" alerts sent from the editor (live query).
+  const latestTestAlert = useQuery(api.testAlerts.latest, widgetId ? { widgetId } : "skip");
+  const [mountedAt] = useState(() => Date.now());
+  const seenTestAlertRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!widgetId) return;
-    const channel = supabase.channel(`overlay-test-${widgetId}`).on('broadcast', { event: 'test-alert' }, (msg) => {
-      if (msg.payload) addAlert(msg.payload as AlertEvent);
-    }).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, [widgetId, addAlert]);
+    if (!latestTestAlert || latestTestAlert.createdAt < mountedAt - 5000) return;
+    if (seenTestAlertRef.current === latestTestAlert.id) return;
+    seenTestAlertRef.current = latestTestAlert.id;
+    if (latestTestAlert.payload) addAlert(latestTestAlert.payload as AlertEvent);
+  }, [latestTestAlert, mountedAt, addAlert]);
 
   // Connect to Twitch EventSub WebSocket
   useEffect(() => {
@@ -141,14 +145,8 @@ export default function AlertWidget({ config: rawConfig, widgetId, userId }: Ale
           // Only register subscriptions for fresh sessions, not reconnect sessions
           if (!isReconnectSession) {
             try {
-              const { data: result, error } = await supabase.functions.invoke('twitch-eventsub', {
-                body: { widget_id: widgetId, session_id: sessionId },
-              });
-              if (error) {
-                console.error('[AlertWidget] EventSub invoke error:', error);
-              } else {
-                console.log('[AlertWidget] EventSub registered:', result);
-              }
+              const result = await convex.action(api.twitch.registerEventSub, { widgetId, sessionId });
+              console.log('[AlertWidget] EventSub registered:', result);
             } catch (e) {
               console.error('[AlertWidget] Failed to register EventSub:', e);
             }

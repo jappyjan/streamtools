@@ -1,74 +1,67 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { User, Session } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { createContext, useContext, useMemo, ReactNode } from "react";
+import { useConvexAuth, useQuery } from "convex/react";
+import { useAuthActions } from "@convex-dev/auth/react";
+import { api } from "@convex/_generated/api";
+import { errorMessage } from "@/lib/convex";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+}
 
 interface AuthContextType {
-  user: User | null;
-  session: Session | null;
-  signIn: (email: string, password: string) => Promise<{ error: any }>;
-  signUp: (email: string, password: string) => Promise<{ error: any }>;
+  user: AuthUser | null;
+  signIn: (email: string, password: string) => Promise<{ error: { message: string } | null }>;
+  signUp: (email: string, password: string) => Promise<{ error: { message: string } | null }>;
   signOut: () => Promise<void>;
   loading: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function friendlyAuthError(err: unknown, flow: "signIn" | "signUp") {
+  const msg = errorMessage(err, "Authentication failed");
+  if (/InvalidSecret|InvalidAccountId|Invalid credentials/i.test(msg)) return "Invalid email or password";
+  if (flow === "signUp" && /already exists/i.test(msg)) return "An account with this email already exists";
+  if (/TooManyFailedAttempts/i.test(msg)) return "Too many failed attempts. Please try again later.";
+  return msg;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const { signIn: convexSignIn, signOut: convexSignOut } = useAuthActions();
+  const viewer = useQuery(api.users.viewer, isAuthenticated ? {} : "skip");
 
-  useEffect(() => {
-    // Set up auth state listener
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
-      }
-    );
-
-    // Check for existing session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  const signIn = async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    return { error };
-  };
-
-  const signUp = async (email: string, password: string) => {
-    const redirectUrl = `${window.location.origin}/`;
-    
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: redirectUrl
-      }
-    });
-    return { error };
-  };
-
-  const signOut = async () => {
-    await supabase.auth.signOut();
-  };
-
-  return (
-    <AuthContext.Provider value={{ user, session, signIn, signUp, signOut, loading }}>
-      {children}
-    </AuthContext.Provider>
+  const loading = isLoading || (isAuthenticated && viewer === undefined);
+  const userId = viewer?.id;
+  const userEmail = viewer?.email;
+  const user = useMemo<AuthUser | null>(
+    () => (userId ? { id: userId, email: userEmail ?? "" } : null),
+    [userId, userEmail],
   );
+
+  const run = async (flow: "signIn" | "signUp", email: string, password: string) => {
+    try {
+      await convexSignIn("password", { email, password, flow });
+      return { error: null };
+    } catch (err) {
+      return { error: { message: friendlyAuthError(err, flow) } };
+    }
+  };
+
+  const value: AuthContextType = {
+    user,
+    loading,
+    signIn: (email, password) => run("signIn", email, password),
+    signUp: (email, password) => run("signUp", email, password),
+    signOut: () => convexSignOut(),
+  };
+
+  // Hold rendering until we know whether someone is signed in, so pages that
+  // redirect to /auth when `user` is null don't fire before the session loads.
+  if (loading) return null;
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

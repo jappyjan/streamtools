@@ -1,3 +1,5 @@
+import { api } from "@convex/_generated/api";
+import { convex } from "@/lib/convex";
 import { useEffect, useRef, useState, useCallback } from "react";
 
 interface TwitchMessage {
@@ -50,7 +52,7 @@ interface TwitchChatRendererProps {
   style: ChatStyleConfig;
   containerWidth: number;
   containerHeight: number;
-  userId?: string; // For stream status polling (Option B)
+  widgetId?: string; // For stream status polling (Option B)
 }
 
 const BADGE_URLS: Record<string, string> = {
@@ -125,7 +127,7 @@ async function fetch7TVEmotes(roomId: string): Promise<Map<string, SevenTVEmote>
   return combined;
 }
 
-export default function TwitchChatRenderer({ channel, style, containerWidth, containerHeight, userId }: TwitchChatRendererProps) {
+export default function TwitchChatRenderer({ channel, style, containerWidth, containerHeight, widgetId }: TwitchChatRendererProps) {
   const [messages, setMessages] = useState<TwitchMessage[]>([]);
   const [connected, setConnected] = useState(false);
   const [sevenTVEmotes, setSevenTVEmotes] = useState<Map<string, SevenTVEmote>>(new Map());
@@ -144,20 +146,11 @@ export default function TwitchChatRenderer({ channel, style, containerWidth, con
 
   // Option B: Stream status polling — clear messages on offline→online transition
   useEffect(() => {
-    if (!userId) return;
+    if (!widgetId) return;
 
     const checkStreamStatus = async () => {
       try {
-        const res = await fetch(
-          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/twitch-data`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ user_id: userId, data_types: ['stream_status'] }),
-          }
-        );
-        if (!res.ok) return;
-        const data = await res.json();
+        const data = await convex.action(api.twitch.getData, { widgetId, dataTypes: ['stream_status'] });
         const isLive = data.stream_status?.is_live ?? false;
 
         if (wasLiveRef.current === false && isLive) {
@@ -178,7 +171,7 @@ export default function TwitchChatRenderer({ channel, style, containerWidth, con
     return () => {
       if (streamPollRef.current) clearInterval(streamPollRef.current);
     };
-  }, [userId]);
+  }, [widgetId]);
 
   useEffect(() => {
     if (!channel) return;

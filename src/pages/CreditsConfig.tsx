@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
+import { convex, errorMessage } from "@/lib/convex";
+import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -77,12 +79,7 @@ export default function CreditsConfig() {
 
   const fetchWidget = async () => {
     try {
-      const { data, error } = await supabase
-        .from("widgets")
-        .select("*")
-        .eq("id", id)
-        .eq("user_id", user?.id)
-        .single();
+      const { data, error } = await widgetsApi.fetchOwnWidget(id!);
 
       if (error || !data) {
         toast({ variant: "destructive", title: "Error", description: "Widget not found or access denied" });
@@ -123,7 +120,7 @@ export default function CreditsConfig() {
 
   const updateWidget = async (updates: { name?: string; config?: CreditsConfig }) => {
     if (!widget) return;
-    const { error } = await supabase.from("widgets").update(updates as any).eq("id", widget.id);
+    const { error } = await widgetsApi.updateWidget(widget.id, updates);
     if (error) {
       toast({ variant: "destructive", title: "Error", description: "Failed to update widget" });
     }
@@ -188,12 +185,11 @@ export default function CreditsConfig() {
         toast({ title: "No sections", description: "Enable at least one Twitch data section" });
         return;
       }
-      const { data, error } = await supabase.functions.invoke('twitch-data', { body: { user_id: user?.id, data_types: enabledTypes } });
-      if (error) throw error;
+      const data = await convex.action(api.twitch.getData, { dataTypes: enabledTypes });
       setTwitchData(data);
       toast({ title: "Data fetched!", description: `Fetched data for ${enabledTypes.length} sections` });
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Error", description: error.message || "Failed to fetch Twitch data" });
+      toast({ variant: "destructive", title: "Error", description: errorMessage(error, "Failed to fetch Twitch data") });
     } finally {
       setFetchingData(false);
     }

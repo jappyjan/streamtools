@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { useMutation } from "convex/react";
+import { api } from "@convex/_generated/api";
+import { errorMessage } from "@/lib/convex";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,6 +23,7 @@ export default function TwitchConnectionCard({ twitchUsername, isConnected, onDi
   const { toast } = useToast();
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
+  const removeConnection = useMutation(api.twitchConnections.remove);
 
   const labelDisplay = connectionLabel === 'primary' ? 'Primary (Streamer)' : `Bot: ${connectionLabel}`;
 
@@ -52,22 +55,13 @@ export default function TwitchConnectionCard({ twitchUsername, isConnected, onDi
   const disconnectTwitch = async () => {
     if (!user) return;
     try {
-      if (connectionId) {
-        const { error } = await supabase.from("twitch_connections").delete().eq("id", connectionId);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("twitch_connections").delete().eq("user_id", user.id).eq("label", connectionLabel);
-        if (error) throw error;
-      }
-
-      if (connectionLabel === 'primary') {
-        await supabase.from("user_settings").update({ twitch_username: null }).eq("user_id", user.id);
-      }
+      // Also clears the saved Twitch username when the primary connection is removed.
+      await removeConnection({ label: connectionLabel });
 
       toast({ title: "Disconnected", description: "Twitch account disconnected." });
       onDisconnected?.();
     } catch (error: any) {
-      toast({ variant: "destructive", title: "Error", description: error.message || "Failed to disconnect" });
+      toast({ variant: "destructive", title: "Error", description: errorMessage(error, "Failed to disconnect") });
     }
   };
 

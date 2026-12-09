@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "@convex/_generated/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -22,67 +23,56 @@ interface Widget {
 }
 
 export default function Dashboard() {
-  const [widgets, setWidgets] = useState<Widget[]>([]);
-  const [loading, setLoading] = useState(true);
   const { user, signOut } = useAuth();
+  const widgetsResult = useQuery(api.widgets.list, user ? {} : "skip");
+  const widgets: Widget[] = widgetsResult ?? [];
+  const loading = widgetsResult === undefined;
+  const createWidgetMutation = useMutation(api.widgets.create);
+  const removeWidget = useMutation(api.widgets.remove);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   useEffect(() => {
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-    fetchWidgets();
-    setupRealtimeSubscription();
+    if (!user) navigate("/auth");
   }, [user, navigate]);
 
-  const setupRealtimeSubscription = () => {
-    const channel = supabase
-      .channel('widgets-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'widgets' }, () => fetchWidgets())
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
-  };
-
-  const fetchWidgets = async () => {
-    const { data, error } = await supabase.from("widgets").select("*").eq("user_id", user?.id).order("created_at", { ascending: false });
-    if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to load widgets" }); }
-    else { setWidgets(data || []); }
-    setLoading(false);
+  // Creates a widget and returns { data: { id }, error } like the old Supabase insert did.
+  const insertWidget = async ({ name, type, config }: { name: string; type: string; config: any }) => {
+    try {
+      const id = await createWidgetMutation({ name, type, config });
+      return { data: { id }, error: null };
+    } catch (error) {
+      return { data: null, error };
+    }
   };
 
   const createTimerWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ user_id: user?.id, name: "New Timer", type: "timer", config: { duration: 600, mode: "countdown", fontSize: 48, fontColor: "#ffffff", completion_behavior: "keep", completion_message: "Time's up!", completion_blink: false, completion_color: "#ff0000" } }).select().single();
+    const { data, error } = await insertWidget({ name: "New Timer", type: "timer", config: { duration: 600, mode: "countdown", fontSize: 48, fontColor: "#ffffff", completion_behavior: "keep", completion_message: "Time's up!", completion_blink: false, completion_color: "#ff0000" } });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/widget/${data.id}`); }
   };
 
   const createCreditsWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ user_id: user?.id, name: "New Credits", type: "credits", config: { sections: [{ id: '1', title: 'Subscribers', enabled: true, dataType: 'subscribers' }, { id: '2', title: 'Followers', enabled: true, dataType: 'followers' }], fontSize: 24, fontColor: "#ffffff", titleFontSize: 32, titleColor: "#ffffff", scrollSpeed: 50, backgroundColor: "#000000", showBackground: false } }).select().single();
+    const { data, error } = await insertWidget({ name: "New Credits", type: "credits", config: { sections: [{ id: '1', title: 'Subscribers', enabled: true, dataType: 'subscribers' }, { id: '2', title: 'Followers', enabled: true, dataType: 'followers' }], fontSize: 24, fontColor: "#ffffff", titleFontSize: 32, titleColor: "#ffffff", scrollSpeed: 50, backgroundColor: "#000000", showBackground: false } });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/credits/${data.id}`); }
   };
 
   const createSceneWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, 
-      name: "New Scene", 
+    const { data, error } = await insertWidget({ name: "New Scene", 
       type: "scene", 
       config: { 
         background: { type: 'particles', particleType: 'stars', color: '#8b5cf6', speed: 1, particleCount: 500, particleSize: 2 }, 
         images: [], 
         texts: [] 
       } 
-    }).select().single();
+    });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/scene/${data.id}`); }
   };
 
   const createChatWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, 
-      name: "New Chat", 
+    const { data, error } = await insertWidget({ name: "New Chat", 
       type: "chat", 
       config: { 
         channel: '',
@@ -95,29 +85,28 @@ export default function Dashboard() {
         backgroundColor: '#000000',
         showBackground: false
       } 
-    }).select().single();
+    });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/chat/${data.id}`); }
   };
 
   const createAlertsWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, name: "New Alerts", type: "alerts", config: {} 
-    }).select().single();
+    const { data, error } = await insertWidget({ name: "New Alerts", type: "alerts", config: {} 
+    });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/alerts/${data.id}`); }
   };
 
   const createBotWidget = async () => {
-    const { data, error } = await supabase.from("widgets").insert({ 
-      user_id: user?.id, name: "New Bot", type: "bot", config: { triggers: [], botActive: false } 
-    }).select().single();
+    const { data, error } = await insertWidget({ name: "New Bot", type: "bot", config: { triggers: [], botActive: false } 
+    });
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to create widget" }); }
     else { navigate(`/bot/${data.id}`); }
   };
 
   const deleteWidget = async (id: string) => {
-    const { error } = await supabase.from("widgets").delete().eq("id", id);
+    let error: unknown = null;
+    try { await removeWidget({ id }); } catch (e) { error = e; }
     if (error) { toast({ variant: "destructive", title: "Error", description: "Failed to delete widget" }); }
     else { toast({ title: "Success", description: "Widget deleted" }); }
   };

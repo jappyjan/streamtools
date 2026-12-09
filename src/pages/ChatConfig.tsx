@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import * as widgetsApi from "@/lib/widgets";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -85,12 +85,7 @@ export default function ChatConfigPage() {
   }, [user, id, navigate]);
 
   const fetchWidget = async () => {
-    const { data, error } = await supabase
-      .from("widgets")
-      .select("*")
-      .eq("id", id)
-      .eq("user_id", user?.id)
-      .single();
+    const { data, error } = await widgetsApi.fetchOwnWidget(id!);
 
     if (error || !data) {
       toast({ variant: "destructive", title: "Error", description: "Widget not found" });
@@ -111,10 +106,7 @@ export default function ChatConfigPage() {
 
   const saveConfig = async () => {
     setSaving(true);
-    const { error } = await supabase
-      .from("widgets")
-      .update({ name, config: JSON.parse(JSON.stringify(config)) })
-      .eq("id", id);
+    const { error } = await widgetsApi.updateWidget(id!, { name, config: JSON.parse(JSON.stringify(config)) });
 
     if (error) {
       toast({ variant: "destructive", title: "Error", description: "Failed to save" });

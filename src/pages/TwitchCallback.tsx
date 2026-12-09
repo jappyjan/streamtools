@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { useAction } from "convex/react";
+import { api } from "@convex/_generated/api";
+import { errorMessage } from "@/lib/convex";
 import { useToast } from "@/hooks/use-toast";
 
 export default function TwitchCallback() {
@@ -11,6 +13,7 @@ export default function TwitchCallback() {
   const { toast } = useToast();
   const [status, setStatus] = useState("Processing Twitch authorization...");
   const [processed, setProcessed] = useState(false);
+  const exchangeCode = useAction(api.twitch.exchangeCode);
 
   useEffect(() => {
     if (authLoading) return;
@@ -53,33 +56,18 @@ export default function TwitchCallback() {
       setStatus("Exchanging authorization code...");
 
       try {
-        const { data, error: invokeError } = await supabase.functions.invoke("twitch-oauth", {
-          body: {
-            action: "exchange",
-            code,
-            client_id: clientId,
-            client_secret: clientSecret,
-            redirect_uri: `${window.location.origin}/twitch-callback`,
-            label: connectionLabel,
-          },
+        // Also updates the user's settings (twitch username) for the primary connection.
+        const data = await exchangeCode({
+          code,
+          clientId,
+          clientSecret,
+          redirectUri: `${window.location.origin}/twitch-callback`,
+          label: connectionLabel,
         });
-
-        if (invokeError) throw invokeError;
-        if (data?.error) throw new Error(data.error);
 
         sessionStorage.removeItem("twitch_client_id");
         sessionStorage.removeItem("twitch_client_secret");
         sessionStorage.removeItem("twitch_connection_label");
-
-        // Only update user_settings for primary connection
-        if (connectionLabel === 'primary' && data?.twitch_username) {
-          await supabase
-            .from("user_settings")
-            .upsert(
-              { user_id: user.id, twitch_username: data.twitch_username },
-              { onConflict: "user_id" }
-            );
-        }
 
         toast({
           title: "Connected!",
@@ -89,7 +77,7 @@ export default function TwitchCallback() {
         navigate("/settings");
       } catch (err: any) {
         console.error("Twitch OAuth error:", err);
-        toast({ variant: "destructive", title: "Connection Failed", description: err.message || "Failed to connect Twitch account" });
+        toast({ variant: "destructive", title: "Connection Failed", description: errorMessage(err, "Failed to connect Twitch account") });
         navigate("/settings");
       }
     };
