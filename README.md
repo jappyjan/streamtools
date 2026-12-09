@@ -31,7 +31,6 @@ Keep `npx convex dev` running while you work. It pushes changes in `convex/` and
 | `convex/http.ts` | `/twitch-bot-webhook` (Twitch EventSub) and `/twitch-bot-control` (OBS start/stop) |
 | `convex/bot.ts`, `convex/crons.ts` | Chat bot triggers; interval and scheduled messages run every minute |
 | `convex/migration.ts` | One-time import from the old Supabase backend |
-| `supabase/functions/export-for-convex` | Temporary: the export side of the migration, run on Lovable Cloud. Delete it after migrating. |
 
 ## Environment variables (Convex deployment)
 

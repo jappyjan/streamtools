@@ -1,5 +1,0 @@
-project_id = "ajjyuynekxhcazzizsya"
-
-# Temporary: one-time data export for the Convex migration (see MIGRATION.md).
-[functions.export-for-convex]
-verify_jwt = false

@@ -1,5 +1,7 @@
 # Migrating from Lovable (Supabase) to Convex
 
+> **Done on 2026-12-09.** All data was imported into production, the bots were moved to Convex, and the Lovable project and its export function were deleted. The export function source (`supabase/`) was removed from the repo; it is still in git history if you ever need to rerun an import. This file is kept as a record.
+
 This moves everything:
 
 - users, who keep their passwords
